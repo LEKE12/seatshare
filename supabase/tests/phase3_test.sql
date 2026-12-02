@@ -1,5 +1,5 @@
 begin;
-select plan(87);
+select plan(92);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -279,6 +279,22 @@ set local role anon;
 set local request.jwt.claims = '';
 select is((select count(*)::int from public.payouts), 0, 'anon reads no payouts');
 reset role;
+
+select ok(not has_function_privilege('anon', 'public.claim_stale_refunds(timestamptz, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_stale_refunds(timestamptz, int)', 'execute')
+  and has_function_privilege('service_role', 'public.claim_stale_refunds(timestamptz, int)', 'execute'), 'claim_stale_refunds is service_role only');
+select ok(not has_function_privilege('anon', 'public.claim_stale_payouts(timestamptz, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_stale_payouts(timestamptz, int)', 'execute')
+  and has_function_privilege('service_role', 'public.claim_stale_payouts(timestamptz, int)', 'execute'), 'claim_stale_payouts is service_role only');
+select ok(not has_function_privilege('anon', 'public.ledger_totals()', 'execute')
+  and not has_function_privilege('authenticated', 'public.ledger_totals()', 'execute')
+  and has_function_privilege('service_role', 'public.ledger_totals()', 'execute'), 'ledger_totals is service_role only');
+select ok(not has_function_privilege('anon', 'public.refunds_owed()', 'execute')
+  and not has_function_privilege('authenticated', 'public.refunds_owed()', 'execute')
+  and has_function_privilege('service_role', 'public.refunds_owed()', 'execute'), 'refunds_owed is service_role only');
+select ok(not has_function_privilege('anon', 'public.driver_earnings_totals(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.driver_earnings_totals(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.driver_earnings_totals(uuid)', 'execute'), 'driver_earnings_totals is service_role only');
 
 select * from finish();
 rollback;

@@ -27,7 +27,7 @@ export async function payoutDriver(
   driverId: string,
   minKobo: number,
 ): Promise<PayoutOutcome> {
-  const { db, payments } = deps;
+  const { db } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const { data: app, error: ae } = await db
     .from("driver_applications")
@@ -62,20 +62,33 @@ export async function payoutDriver(
     p_now: now.toISOString(),
   });
   if (error) {
-    if (/PAYOUT_PENDING|INSUFFICIENT/.test(error.message))
-      return { ok: false, message: NOT_PAYABLE };
+    if (/PAYOUT_PENDING|INSUFFICIENT/.test(error.message)) return { ok: false, message: NOT_PAYABLE };
     throw new Error(error.message);
   }
-  const r = await payments.transfer({
-    amountKobo: amount,
-    bankCode: app.bank_code as string,
-    accountNumber: app.bank_account_number as string,
-    accountName: app.bank_account_name as string,
-    transferRef,
+  return driveTransfer(deps, { payoutId: payoutId as string, driverId, amount, transferRef, bank: app as Bank }, now);
+}
+
+type Bank = { bank_code: string; bank_account_number: string; bank_account_name: string };
+
+/**
+ * Sends a claimed payout to the provider (idempotent per transferRef) and settles it with finish_payout.
+ * If anything throws, the payout stays 'pending' and redrivePendingPayouts retries it with the same ref.
+ */
+async function driveTransfer(
+  deps: PayoutDeps,
+  p: { payoutId: string; driverId: string; amount: number; transferRef: string; bank: Bank },
+  now: Date,
+): Promise<PayoutOutcome> {
+  const r = await deps.payments.transfer({
+    amountKobo: p.amount,
+    bankCode: p.bank.bank_code,
+    accountNumber: p.bank.bank_account_number,
+    accountName: p.bank.bank_account_name,
+    transferRef: p.transferRef,
   });
   const ok = r.status === "success";
-  const { error: fe } = await db.rpc("finish_payout", {
-    p_payout: payoutId as string,
+  const { error: fe } = await deps.db.rpc("finish_payout", {
+    p_payout: p.payoutId,
     p_ok: ok,
     p_reason: ok ? null : (r.reason ?? "Transfer failed"),
     p_now: now.toISOString(),
@@ -83,16 +96,45 @@ export async function payoutDriver(
   if (fe) throw new Error(fe.message);
   if (!ok) return { ok: false, message: r.reason ?? "Transfer failed" };
   try {
-    await notify(deps, driverId, {
+    await notify(deps, p.driverId, {
       kind: "payout_sent",
       title: "Payout sent",
-      body: `${formatNaira(amount)} is on its way to your bank account.`,
+      body: `${formatNaira(p.amount)} is on its way to your bank account.`,
       url: "/drive/earnings",
     });
   } catch (e) {
     console.error("payout_sent notification failed:", e);
   }
   return { ok: true };
+}
+
+/** Re-drives pending payouts idle for staleMinutes, with the original transfer_ref. Returns payouts that completed. */
+export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMinutes: number): Promise<number> {
+  const { data, error } = await deps.db.rpc("claim_stale_payouts", {
+    p_now: now.toISOString(),
+    p_stale_minutes: staleMinutes,
+  });
+  if (error) throw new Error(error.message);
+  let n = 0;
+  for (const row of (data ?? []) as Array<{ payout_id: string; driver_id: string; amount_kobo: number; transfer_ref: string }>) {
+    try {
+      const { data: bank, error: be } = await deps.db
+        .from("driver_applications")
+        .select("bank_code, bank_account_number, bank_account_name")
+        .eq("user_id", row.driver_id)
+        .single();
+      if (be || !bank) throw new Error(be?.message ?? "bank details missing");
+      const r = await driveTransfer(
+        deps,
+        { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref, bank: bank as Bank },
+        now,
+      );
+      if (r.ok) n++;
+    } catch (e) {
+      console.error("payout re-drive failed for", row.transfer_ref, e);
+    }
+  }
+  return n;
 }
 
 /** Admin retry of a failed payout: starts a NEW payout (new ref) for that driver. Refused unless the driver's latest payout failed. */

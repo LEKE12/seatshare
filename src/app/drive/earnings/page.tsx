@@ -11,7 +11,18 @@ const STATE_LABEL = { pending: 'Pending', available: 'Available', paid: 'Paid ou
 
 export default async function EarningsPage() {
   const { userId } = await requireVerified();
-  const e = await getDriverEarnings(createAdminSupabase(), userId);
+  let e: Awaited<ReturnType<typeof getDriverEarnings>>;
+  try {
+    e = await getDriverEarnings(createAdminSupabase(), userId);
+  } catch (err) {
+    console.error('earnings load failed:', err);
+    return (
+      <main className="mx-auto w-full max-w-md p-6">
+        <h1 className="text-2xl font-semibold">Earnings</h1>
+        <p role="alert" className="mt-4 text-red-700">Couldn&apos;t load money data. Try again.</p>
+      </main>
+    );
+  }
   return (
     <main className="mx-auto w-full max-w-md p-6">
       <Link href="/drive" className="text-sm underline">Your trips</Link>

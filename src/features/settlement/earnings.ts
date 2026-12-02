@@ -25,140 +25,72 @@ export async function getDriverEarnings(
   paidOutKobo: number;
   recent: EarningRow[];
 }> {
-  const must = <T>(r: {
-    data: T | null;
-    error: { message: string } | null;
-  }): T => {
+  const must = <T>(r: { data: T | null; error: { message: string } | null }): T => {
     if (r.error) throw new Error(r.error.message);
     return r.data as T;
   };
-  const [avail, paidRows, lastPaid, payableRows, creditRows] =
-    await Promise.all([
-      db.rpc("driver_available_balance", { p_driver: driverId }),
-      db
-        .from("payouts")
-        .select("amount_kobo")
-        .eq("driver_id", driverId)
-        .eq("status", "paid"),
-      db
-        .from("payouts")
-        .select("created_at")
-        .eq("driver_id", driverId)
-        .eq("status", "paid")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      db
-        .from("ledger_entries")
-        .select("booking_id, credit_kobo, debit_kobo")
-        .eq("driver_id", driverId)
-        .eq("account", "driver_payable")
-        .not("booking_id", "is", null),
-      db
-        .from("ledger_entries")
-        .select("booking_id, credit_kobo")
-        .eq("driver_id", driverId)
-        .eq("account", "driver_available")
-        .not("booking_id", "is", null)
-        .gt("credit_kobo", 0),
-    ]);
-  const paidOutKobo = (must(paidRows) as Array<{ amount_kobo: number }>).reduce(
-    (a, r) => a + Number(r.amount_kobo),
-    0,
-  );
-  const lastPaidAt =
-    (must(lastPaid) as { created_at: string } | null)?.created_at ?? null;
+  // Totals are aggregated in SQL (no row cap); only the recent list is limited.
+  const totals = must(await db.rpc("driver_earnings_totals", { p_driver: driverId })) as Array<{
+    pending_kobo: number; available_kobo: number; paid_kobo: number;
+  }>;
+  const t = totals[0] ?? { pending_kobo: 0, available_kobo: 0, paid_kobo: 0 };
+  const lastPaid = must(
+    await db.from("payouts").select("created_at").eq("driver_id", driverId).eq("status", "paid")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ) as { created_at: string } | null;
+  const lastPaidAt = lastPaid?.created_at ?? null;
 
-  const payable = new Map<string, number>();
-  for (const r of must(payableRows) as Array<{
-    booking_id: string;
-    credit_kobo: number;
-    debit_kobo: number;
-  }>) {
-    payable.set(
-      r.booking_id,
-      (payable.get(r.booking_id) ?? 0) +
-        Number(r.credit_kobo) -
-        Number(r.debit_kobo),
-    );
-  }
-  const released = new Map<string, number>();
-  for (const r of must(creditRows) as Array<{
-    booking_id: string;
-    credit_kobo: number;
-  }>) {
-    released.set(
-      r.booking_id,
-      (released.get(r.booking_id) ?? 0) + Number(r.credit_kobo),
-    );
-  }
-  const ids = [...new Set([...payable.keys(), ...released.keys()])];
-  if (ids.length === 0) {
-    return {
-      pendingKobo: 0,
-      availableKobo: Number(must(avail)),
-      paidOutKobo,
-      recent: [],
-    };
-  }
   type B = {
-    id: string;
-    status: string;
-    released_at: string | null;
-    passenger_id: string;
-    pickup_position: number;
-    dropoff_position: number;
+    id: string; status: string; released_at: string | null; passenger_id: string;
+    pickup_position: number; dropoff_position: number;
     trip_instances: { departure_at: string; trip_id: string };
   };
   const bookings = must(
-    await db
-      .from("bookings")
-      .select(
-        "id, status, released_at, passenger_id, pickup_position, dropoff_position, trip_instances!inner(departure_at, trip_id)",
-      )
-      .in("id", ids),
+    await db.from("bookings")
+      .select("id, status, released_at, passenger_id, pickup_position, dropoff_position, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))")
+      .eq("trip_instances.trips.driver_id", driverId)
+      .in("status", EARNED)
+      .order("departure_at", { referencedTable: "trip_instances", ascending: false })
+      .limit(30),
   ) as unknown as B[];
+  const base = {
+    pendingKobo: Number(t.pending_kobo),
+    availableKobo: Number(t.available_kobo),
+    paidOutKobo: Number(t.paid_kobo),
+  };
+  if (bookings.length === 0) return { ...base, recent: [] };
+  const ids = bookings.map((b) => b.id);
   const tripIds = [...new Set(bookings.map((b) => b.trip_instances.trip_id))];
   const passengerIds = [...new Set(bookings.map((b) => b.passenger_id))];
-  const [stops, profiles] = await Promise.all([
-    db
-      .from("trip_stops")
-      .select("trip_id, position, name")
-      .in("trip_id", tripIds),
-    db
-      .from("profiles")
-      .select("id, first_name, last_name")
-      .in("id", passengerIds),
+  const [payableRows, creditRows, stops, profiles] = await Promise.all([
+    db.from("ledger_entries").select("booking_id, credit_kobo, debit_kobo")
+      .eq("account", "driver_payable").in("booking_id", ids),
+    db.from("ledger_entries").select("booking_id, credit_kobo")
+      .eq("account", "driver_available").in("booking_id", ids).gt("credit_kobo", 0),
+    db.from("trip_stops").select("trip_id, position, name").in("trip_id", tripIds),
+    db.from("profiles").select("id, first_name, last_name").in("id", passengerIds),
   ]);
-  const stopRows = must(stops) as Array<{
-    trip_id: string;
-    position: number;
-    name: string;
-  }>;
-  const profileRows = must(profiles) as Array<{
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-  }>;
+  const payable = new Map<string, number>();
+  for (const r of must(payableRows) as Array<{ booking_id: string; credit_kobo: number; debit_kobo: number }>) {
+    payable.set(r.booking_id, (payable.get(r.booking_id) ?? 0) + Number(r.credit_kobo) - Number(r.debit_kobo));
+  }
+  const released = new Map<string, number>();
+  for (const r of must(creditRows) as Array<{ booking_id: string; credit_kobo: number }>) {
+    released.set(r.booking_id, (released.get(r.booking_id) ?? 0) + Number(r.credit_kobo));
+  }
+  const stopRows = must(stops) as Array<{ trip_id: string; position: number; name: string }>;
+  const profileRows = must(profiles) as Array<{ id: string; first_name: string | null; last_name: string | null }>;
 
-  let pendingKobo = 0;
   const recent: EarningRow[] = [];
   for (const b of bookings) {
-    if (!EARNED.includes(b.status)) continue;
     const isReleased = b.released_at !== null;
-    const amount = isReleased
-      ? (released.get(b.id) ?? 0)
-      : (payable.get(b.id) ?? 0);
+    const amount = isReleased ? (released.get(b.id) ?? 0) : (payable.get(b.id) ?? 0);
     if (amount <= 0) continue;
-    if (!isReleased) pendingKobo += amount;
     const stopName = (pos: number) =>
-      stopRows.find(
-        (s) => s.trip_id === b.trip_instances.trip_id && s.position === pos,
-      )?.name ?? "";
+      stopRows.find((s) => s.trip_id === b.trip_instances.trip_id && s.position === pos)?.name ?? "";
     const state: EarningRow["state"] = !isReleased
       ? "pending"
-      : lastPaidAt &&
-          new Date(b.released_at!).getTime() <= new Date(lastPaidAt).getTime()
+      : lastPaidAt && new Date(b.released_at!).getTime() <= new Date(lastPaidAt).getTime()
         ? "paid"
         : "available";
     recent.push({
@@ -170,10 +102,5 @@ export async function getDriverEarnings(
     });
   }
   recent.sort((a, b) => b.date.getTime() - a.date.getTime());
-  return {
-    pendingKobo,
-    availableKobo: Number(must(avail)),
-    paidOutKobo,
-    recent: recent.slice(0, 30),
-  };
+  return { ...base, recent };
 }

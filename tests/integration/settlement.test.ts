@@ -758,15 +758,132 @@ describe("concurrency and the ledger", () => {
       paidOutKobo: BONUS + s.passengers[0].seat,
     });
     expect(e2.recent[0].state).toBe("paid");
-    const { data } = await db
-      .from("ledger_entries")
-      .select("debit_kobo, credit_kobo");
-    let d = 0;
-    let c = 0;
-    for (const r of data ?? []) {
-      d += Number(r.debit_kobo);
-      c += Number(r.credit_kobo);
-    }
+    const { data: totals, error } = await db.rpc("ledger_totals");
+    expect(error).toBeNull();
+    const d = totals!.reduce((x, r) => x + Number(r.debit_kobo), 0);
+    const c = totals!.reduce((x, r) => x + Number(r.credit_kobo), 0);
+    expect(d).toBeGreaterThan(0);
     expect(d).toBe(c);
+  });
+});
+
+/** Calls the real fake provider (so the outcome is recorded) and then throws, as if the response was lost. */
+function lostResponse() {
+  let thrown = false;
+  const flaky: typeof payments = Object.create(payments);
+  flaky.refund = async (i) => {
+    const r = await payments.refund(i);
+    if (!thrown) {
+      thrown = true;
+      throw new Error("network down");
+    }
+    return r;
+  };
+  flaky.transfer = async (i) => {
+    const r = await payments.transfer(i);
+    if (!thrown) {
+      thrown = true;
+      throw new Error("network down");
+    }
+    return r;
+  };
+  return { db, notifier: new FakeNotifier(db), payments: flaky };
+}
+
+describe("stuck pending rows are re-driven", () => {
+  it("a refund whose provider call threw is finalised once at +11 min, with the original ref", async () => {
+    const a = await setup(1, { payAt: -900 });
+    await cancelBookingAsPassenger(
+      deps(at(a.dep, -800)),
+      a.passengers[0].id,
+      a.passengers[0].bookingId,
+    );
+    const pid = a.passengers[0].paymentId;
+    const owed = await refundOwed(pid);
+    const t = at(NOW, 300);
+    await runJobs(lostResponse(), t, [refundsJob]);
+    const { data: first } = await db
+      .from("refunds")
+      .select("refund_ref, status")
+      .eq("payment_id", pid);
+    expect(first).toEqual([expect.objectContaining({ status: "pending" })]);
+    expect(await refundOwed(pid)).toBe(owed);
+    await runJobs(jobDeps(), at(t, 9), [refundsJob]);
+    expect(
+      (await db.from("refunds").select("status").eq("payment_id", pid)).data,
+    ).toEqual([{ status: "pending" }]);
+    // two runners at +11 min: exactly one finalisation
+    await Promise.all([
+      runJobs(jobDeps(), at(t, 11), [refundsJob]),
+      runJobs(jobDeps(), at(t, 11), [refundsJob]),
+    ]);
+    const ref = first![0].refund_ref;
+    const { data: rf } = await db
+      .from("refunds")
+      .select("refund_ref, status, amount_kobo, attempts")
+      .eq("payment_id", pid);
+    expect(rf).toEqual([
+      expect.objectContaining({
+        refund_ref: ref,
+        status: "succeeded",
+        amount_kobo: owed,
+      }),
+    ]);
+    expect(await refundOwed(pid)).toBe(0);
+    const { data: fake } = await db
+      .from("fake_refunds")
+      .select("refund_ref")
+      .eq("refund_ref", ref);
+    expect(fake).toHaveLength(1);
+    const { data: cash } = await db
+      .from("ledger_entries")
+      .select("credit_kobo")
+      .eq("payment_id", pid)
+      .eq("account", "paystack_cash")
+      .gt("credit_kobo", 0);
+    expect(cash!.map((x) => Number(x.credit_kobo))).toEqual([owed]);
+    const { data: n } = await db
+      .from("notifications")
+      .select("kind")
+      .eq("user_id", a.passengers[0].id)
+      .eq("kind", "refund_sent");
+    expect(n).toHaveLength(1);
+  });
+
+  it("a payout whose transfer call threw is finalised once at +11 min, with the original ref", async () => {
+    const d = await makeUser({ driver: true });
+    await withBank(d);
+    await credit(d, 150000);
+    const t = at(NOW, 400);
+    await runJobs(lostResponse(), t, [payoutsJob]);
+    const [p1] = await payoutsOf(d);
+    expect(p1.status).toBe("pending");
+    expect(await bal({ driver_id: d }, "transfers_in_transit")).toBe(150000);
+    await runJobs(jobDeps(), at(t, 9), [payoutsJob]);
+    expect((await payoutsOf(d))[0].status).toBe("pending");
+    await Promise.all([
+      runJobs(jobDeps(), at(t, 11), [payoutsJob]),
+      runJobs(jobDeps(), at(t, 11), [payoutsJob]),
+    ]);
+    const ps = await payoutsOf(d);
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({
+      status: "paid",
+      transfer_ref: p1.transfer_ref,
+      amount_kobo: 150000,
+    });
+    expect(await bal({ driver_id: d }, "transfers_in_transit")).toBe(0);
+    expect(await available(d)).toBe(0);
+    const { data: ft } = await db
+      .from("fake_transfers")
+      .select("transfer_ref")
+      .eq("transfer_ref", p1.transfer_ref);
+    expect(ft).toHaveLength(1);
+    const { data: n } = await db
+      .from("notifications")
+      .select("kind")
+      .eq("user_id", d)
+      .eq("kind", "payout_sent");
+    expect(n).toHaveLength(1);
   });
 });

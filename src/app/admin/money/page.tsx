@@ -13,38 +13,29 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
   await requireAdmin();
   const sp = await searchParams;
   const db = createAdminSupabase();
-  // One page of 1000 rows at a time: the ledger is append-only and totals must cover all of it.
-  const debit = new Map<string, number>();
-  const credit = new Map<string, number>();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('ledger_entries').select('account, debit_kobo, credit_kobo').order('created_at').order('id').range(from, from + 999);
-    if (error) throw new Error(error.message);
-    for (const r of data ?? []) {
-      debit.set(r.account, (debit.get(r.account) ?? 0) + Number(r.debit_kobo));
-      credit.set(r.account, (credit.get(r.account) ?? 0) + Number(r.credit_kobo));
-    }
-    if (!data || data.length < 1000) break;
+  type Row = { account: string; debit_kobo: number; credit_kobo: number };
+  let data;
+  try {
+    data = await load(db);
+  } catch (err) {
+    console.error('money page load failed:', err);
+    return (
+      <main className="mx-auto w-full max-w-3xl p-4">
+        <h1 className="text-2xl font-semibold">Money</h1>
+        <p role="alert" className="mt-2 text-red-700">Couldn&apos;t load money data. Try again.</p>
+      </main>
+    );
   }
+  const { totals, payouts, refunds, owedList, profiles, latest, now } = data;
+  const debit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.debit_kobo)]));
+  const credit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.credit_kobo)]));
   const totalDebit = [...debit.values()].reduce((a, b) => a + b, 0);
   const totalCredit = [...credit.values()].reduce((a, b) => a + b, 0);
   const balanced = totalDebit === totalCredit;
-
-  const [{ data: payouts }, { data: refunds }, { data: owedRows }] = await Promise.all([
-    db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100),
-    db.from('refunds').select('id, payment_id, amount_kobo, status, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100),
-    db.from('ledger_entries').select('payment_id, credit_kobo, debit_kobo').eq('account', 'refund_payable').not('payment_id', 'is', null),
-  ]);
-  const owed = new Map<string, number>();
-  for (const r of owedRows ?? []) owed.set(r.payment_id as string, (owed.get(r.payment_id as string) ?? 0) + Number(r.credit_kobo) - Number(r.debit_kobo));
-  const owedList = [...owed.entries()].filter(([, v]) => v > 0);
-  const driverIds = [...new Set((payouts ?? []).map((p) => p.driver_id))];
-  const { data: profiles } = driverIds.length ? await db.from('profiles').select('id, first_name, last_name').in('id', driverIds) : { data: [] };
-  // A failed payout can be retried only while it is the driver's latest one.
-  const latest = new Map<string, string>();
-  for (const id of driverIds) {
-    const { data } = await db.from('payouts').select('id').eq('driver_id', id).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
-    if (data) latest.set(id, data.id);
-  }
+  const age = (iso: string) => {
+    const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  };
   const when = (iso: string) => `${lagosDate(new Date(iso))} ${lagosTime(new Date(iso))}`;
 
   return (
@@ -74,12 +65,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
 
       <section>
         <h2 className="text-lg font-medium">Pending and failed payouts</h2>
-        {(payouts ?? []).length === 0 ? <p className="mt-1 text-sm">None.</p> : (
+        {payouts.length === 0 ? <p className="mt-1 text-sm">None.</p> : (
           <ul className="mt-2 divide-y rounded border">
-            {(payouts ?? []).map((p) => (
+            {payouts.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 p-3 text-sm">
                 <span>
-                  {displayName((profiles ?? []).find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {p.status} · {when(p.created_at)}
+                  {displayName(profiles.find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {p.status} · {when(p.created_at)}{p.status === 'pending' && ` · pending for ${age(p.created_at)}`}
                   {p.failure_reason && <span className="block text-red-700">{p.failure_reason}</span>}
                 </span>
                 {p.status === 'failed' && latest.get(p.driver_id) === p.id && (
@@ -98,18 +89,40 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         <h2 className="text-lg font-medium">Refunds owed</h2>
         {owedList.length === 0 ? <p className="mt-1 text-sm">Nothing owed.</p> : (
           <ul className="mt-2 divide-y rounded border">
-            {owedList.map(([id, v]) => <li key={id} className="flex justify-between p-3 text-sm"><span>Payment {id.slice(0, 8)}</span><span>{formatNaira(v)}</span></li>)}
+            {owedList.map((o) => <li key={o.payment_id} className="flex justify-between p-3 text-sm"><span>Payment {o.payment_id.slice(0, 8)}</span><span>{formatNaira(Number(o.owed_kobo))}</span></li>)}
           </ul>
         )}
-        {(refunds ?? []).length > 0 && (
+        {refunds.length > 0 && (
           <>
             <h3 className="mt-3 text-sm font-medium">Pending or failed refunds</h3>
             <ul className="mt-1 divide-y rounded border">
-              {(refunds ?? []).map((r) => <li key={r.id} className="flex justify-between p-3 text-sm"><span>Payment {r.payment_id.slice(0, 8)} · {r.status} · {when(r.created_at)}</span><span>{formatNaira(Number(r.amount_kobo))}</span></li>)}
+              {refunds.map((r) => <li key={r.id} className="flex justify-between p-3 text-sm"><span>Payment {r.payment_id.slice(0, 8)} · {r.status} · {when(r.created_at)}{r.status === 'pending' && ` · pending for ${age(r.created_at)}`}</span><span>{formatNaira(Number(r.amount_kobo))}</span></li>)}
             </ul>
           </>
         )}
       </section>
     </main>
   );
+}
+
+async function load(db: ReturnType<typeof createAdminSupabase>) {
+  const ok = <T,>(r: { data: T | null; error: { message: string } | null }): T => {
+    if (r.error) throw new Error(r.error.message);
+    return (r.data ?? []) as T;
+  };
+  const [totals, payouts, refunds, owedList] = await Promise.all([
+    db.rpc('ledger_totals').then(ok),
+    db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
+    db.from('refunds').select('id, payment_id, amount_kobo, status, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
+    db.rpc('refunds_owed').then(ok),
+  ]);
+  const driverIds = [...new Set(payouts.map((p) => p.driver_id as string))];
+  const profiles = driverIds.length ? ok(await db.from('profiles').select('id, first_name, last_name').in('id', driverIds)) : [];
+  // Latest payout per driver in one query (newest first); a failed payout is retryable only while it is the latest.
+  const latest = new Map<string, string>();
+  if (driverIds.length) {
+    const all = ok(await db.from('payouts').select('id, driver_id').in('driver_id', driverIds).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000));
+    for (const p of all) if (!latest.has(p.driver_id as string)) latest.set(p.driver_id as string, p.id as string);
+  }
+  return { totals, payouts, refunds, owedList, profiles, latest, now: Date.now() };
 }

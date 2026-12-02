@@ -901,6 +901,8 @@ export type Database = {
       payouts: {
         Row: {
           amount_kobo: number;
+          attempted_at: string | null;
+          attempts: number;
           completed_at: string | null;
           created_at: string;
           driver_id: string;
@@ -912,6 +914,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           amount_kobo: number;
+          attempted_at?: string | null;
+          attempts?: number;
           completed_at?: string | null;
           created_at?: string;
           driver_id: string;
@@ -922,6 +926,8 @@ export type Database = {
         };
         Update: {
           amount_kobo?: number;
+          attempted_at?: string | null;
+          attempts?: number;
           completed_at?: string | null;
           created_at?: string;
           driver_id?: string;
@@ -1126,6 +1132,8 @@ export type Database = {
       refunds: {
         Row: {
           amount_kobo: number;
+          attempted_at: string | null;
+          attempts: number;
           created_at: string;
           id: string;
           payment_id: string;
@@ -1136,6 +1144,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           amount_kobo: number;
+          attempted_at?: string | null;
+          attempts?: number;
           created_at?: string;
           id?: string;
           payment_id: string;
@@ -1145,6 +1155,8 @@ export type Database = {
         };
         Update: {
           amount_kobo?: number;
+          attempted_at?: string | null;
+          attempts?: number;
           created_at?: string;
           id?: string;
           payment_id?: string;
@@ -1507,6 +1519,23 @@ export type Database = {
           r_passengers: number;
         }[];
       };
+      claim_stale_payouts: {
+        Args: { p_now: string; p_stale_minutes: number };
+        Returns: {
+          amount_kobo: number;
+          driver_id: string;
+          payout_id: string;
+          transfer_ref: string;
+        }[];
+      };
+      claim_stale_refunds: {
+        Args: { p_now: string; p_stale_minutes: number };
+        Returns: {
+          amount_kobo: number;
+          payment_id: string;
+          refund_ref: string;
+        }[];
+      };
       complete_unconfirmed: { Args: { p_now: string }; Returns: number };
       confirm_payment: {
         Args: {
@@ -1537,6 +1566,14 @@ export type Database = {
         Returns: number;
       };
       driver_available_balance: { Args: { p_driver: string }; Returns: number };
+      driver_earnings_totals: {
+        Args: { p_driver: string };
+        Returns: {
+          available_kobo: number;
+          paid_kobo: number;
+          pending_kobo: number;
+        }[];
+      };
       driver_is_active: { Args: { p_driver: string }; Returns: boolean };
       drop_off: {
         Args: { p_booking: string; p_driver: string; p_now: string };
@@ -1595,6 +1632,14 @@ export type Database = {
       };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      ledger_totals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          account: string;
+          credit_kobo: number;
+          debit_kobo: number;
+        }[];
+      };
       mark_no_show: {
         Args: { p_booking: string; p_driver: string; p_now: string };
         Returns: undefined;
@@ -1621,6 +1666,13 @@ export type Database = {
         Returns: undefined;
       };
       refund_balance: { Args: { p_payment: string }; Returns: number };
+      refunds_owed: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          owed_kobo: number;
+          payment_id: string;
+        }[];
+      };
       release_booking: {
         Args: { p_booking: string; p_now: string };
         Returns: number;
