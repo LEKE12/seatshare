@@ -887,3 +887,127 @@ describe("stuck pending rows are re-driven", () => {
     expect(n).toHaveLength(1);
   });
 });
+
+describe("fix round 2", () => {
+  it("a payout re-drive uses the bank details stored at start, not the current ones", async () => {
+    const d = await makeUser({ driver: true });
+    await withBank(d);
+    await credit(d, 150000);
+    const { data: before } = await db
+      .from("driver_applications")
+      .select("bank_account_number")
+      .eq("user_id", d)
+      .single();
+    const t = at(NOW, 500);
+    await runJobs(lostResponse(), t, [payoutsJob]);
+    const [p1] = await payoutsOf(d);
+    expect(p1.status).toBe("pending");
+    // the driver changes their account while the payout is stuck, and the new one is set to fail
+    await db
+      .from("driver_applications")
+      .update({ bank_account_number: "0999999999", bank_code: "044" })
+      .eq("user_id", d);
+    await db
+      .from("fake_presets")
+      .insert({ kind: "transfer", key: "0999999999" });
+    await runJobs(jobDeps(), at(t, 11), [payoutsJob]);
+    await db.from("fake_presets").delete().eq("key", "0999999999");
+    const [p2] = await payoutsOf(d);
+    expect(p2.status).toBe("paid");
+    const { data: stored } = await db
+      .from("payouts")
+      .select("bank_account_number, bank_code")
+      .eq("id", p2.id)
+      .single();
+    expect(stored).toEqual({
+      bank_account_number: before!.bank_account_number,
+      bank_code: "058",
+    });
+  });
+
+  it("earnings recent returns the 30 newest earned bookings in descending order", async () => {
+    const s = await setup();
+    const rider = s.passengers[0].id;
+    const dates: string[] = [];
+    for (let k = 1; k <= 33; k++)
+      dates.push(new Date(Date.UTC(2027, 1, k)).toISOString());
+    const { data: insts, error } = await db
+      .from("trip_instances")
+      .insert(
+        dates.map((d) => ({
+          trip_id: s.tripId,
+          departure_at: d,
+          seats_offered: 3,
+          status: "completed",
+        })),
+      )
+      .select("id, departure_at");
+    expect(error).toBeNull();
+    for (const [i, inst] of insts!.entries()) {
+      const { data: pay } = await db
+        .from("payments")
+        .insert({
+          reference: `ss_e30_${crypto.randomUUID()}`,
+          passenger_id: rider,
+          amount_kobo: 10500,
+          provider: "fake",
+          status: "success",
+        })
+        .select("id")
+        .single();
+      const { data: b, error: be } = await db
+        .from("bookings")
+        .insert({
+          payment_id: pay!.id,
+          trip_instance_id: inst.id,
+          passenger_id: rider,
+          pickup_position: 0,
+          dropoff_position: 2,
+          segment_m: 1000,
+          seat_price_kobo: 10000 + i,
+          booking_fee_kobo: 500,
+          status: "completed",
+          hold_expires_at: iso(NOW),
+        })
+        .select("id")
+        .single();
+      expect(be).toBeNull();
+      const txn = crypto.randomUUID();
+      const { error: le } = await db.from("ledger_entries").insert([
+        {
+          txn_id: txn,
+          account: "paystack_cash",
+          payment_id: pay!.id,
+          debit_kobo: 10500 + i,
+          credit_kobo: 0,
+        },
+        {
+          txn_id: txn,
+          account: "driver_payable",
+          driver_id: s.driver,
+          booking_id: b!.id,
+          payment_id: pay!.id,
+          credit_kobo: 10000 + i,
+          debit_kobo: 0,
+        },
+        {
+          txn_id: txn,
+          account: "platform_fees",
+          booking_id: b!.id,
+          payment_id: pay!.id,
+          credit_kobo: 500,
+          debit_kobo: 0,
+        },
+      ]);
+      expect(le).toBeNull();
+    }
+    const e = await getDriverEarnings(db, s.driver);
+    expect(e.recent).toHaveLength(30);
+    const times = e.recent.map((r) => r.date.getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(times[0]).toBe(new Date(dates[32]).getTime());
+    expect(times[29]).toBe(new Date(dates[3]).getTime());
+    const { data: sum } = await db.rpc("refunds_owed_summary");
+    expect(sum).toHaveLength(1);
+  });
+});

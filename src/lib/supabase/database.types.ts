@@ -903,6 +903,9 @@ export type Database = {
           amount_kobo: number;
           attempted_at: string | null;
           attempts: number;
+          bank_account_name: string | null;
+          bank_account_number: string | null;
+          bank_code: string | null;
           completed_at: string | null;
           created_at: string;
           driver_id: string;
@@ -916,6 +919,9 @@ export type Database = {
           amount_kobo: number;
           attempted_at?: string | null;
           attempts?: number;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_code?: string | null;
           completed_at?: string | null;
           created_at?: string;
           driver_id: string;
@@ -928,6 +934,9 @@ export type Database = {
           amount_kobo?: number;
           attempted_at?: string | null;
           attempts?: number;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_code?: string | null;
           completed_at?: string | null;
           created_at?: string;
           driver_id?: string;
@@ -1523,6 +1532,9 @@ export type Database = {
         Args: { p_now: string; p_stale_minutes: number };
         Returns: {
           amount_kobo: number;
+          bank_account_name: string;
+          bank_account_number: string;
+          bank_code: string;
           driver_id: string;
           payout_id: string;
           transfer_ref: string;
@@ -1671,6 +1683,13 @@ export type Database = {
         Returns: {
           owed_kobo: number;
           payment_id: string;
+        }[];
+      };
+      refunds_owed_summary: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          payments_owed: number;
+          total_kobo: number;
         }[];
       };
       release_booking: {

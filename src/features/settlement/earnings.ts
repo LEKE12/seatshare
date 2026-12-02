@@ -50,7 +50,8 @@ export async function getDriverEarnings(
       .select("id, status, released_at, passenger_id, pickup_position, dropoff_position, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))")
       .eq("trip_instances.trips.driver_id", driverId)
       .in("status", EARNED)
-      .order("departure_at", { referencedTable: "trip_instances", ascending: false })
+      .order("trip_instances(departure_at)", { ascending: false })
+      .order("id", { ascending: false })
       .limit(30),
   ) as unknown as B[];
   const base = {

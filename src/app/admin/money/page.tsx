@@ -26,7 +26,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       </main>
     );
   }
-  const { totals, payouts, refunds, owedList, profiles, latest, now } = data;
+  const { totals, payouts, refunds, owedList, owedSummary, profiles, latest, now } = data;
   const debit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.debit_kobo)]));
   const credit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.credit_kobo)]));
   const totalDebit = [...debit.values()].reduce((a, b) => a + b, 0);
@@ -87,10 +87,13 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
 
       <section>
         <h2 className="text-lg font-medium">Refunds owed</h2>
-        {owedList.length === 0 ? <p className="mt-1 text-sm">Nothing owed.</p> : (
+        {Number(owedSummary.payments_owed) === 0 ? <p className="mt-1 text-sm">Nothing owed.</p> : (
+          <>
+          <p className="mt-1 text-sm font-medium">{formatNaira(Number(owedSummary.total_kobo))} owed across {Number(owedSummary.payments_owed)} payments{owedList.length < Number(owedSummary.payments_owed) && ` (showing ${owedList.length} of ${Number(owedSummary.payments_owed)})`}</p>
           <ul className="mt-2 divide-y rounded border">
             {owedList.map((o) => <li key={o.payment_id} className="flex justify-between p-3 text-sm"><span>Payment {o.payment_id.slice(0, 8)}</span><span>{formatNaira(Number(o.owed_kobo))}</span></li>)}
           </ul>
+          </>
         )}
         {refunds.length > 0 && (
           <>
@@ -110,11 +113,12 @@ async function load(db: ReturnType<typeof createAdminSupabase>) {
     if (r.error) throw new Error(r.error.message);
     return (r.data ?? []) as T;
   };
-  const [totals, payouts, refunds, owedList] = await Promise.all([
+  const [totals, payouts, refunds, owedList, owedSummary] = await Promise.all([
     db.rpc('ledger_totals').then(ok),
     db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.from('refunds').select('id, payment_id, amount_kobo, status, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.rpc('refunds_owed').then(ok),
+    db.rpc('refunds_owed_summary').then(ok),
   ]);
   const driverIds = [...new Set(payouts.map((p) => p.driver_id as string))];
   const profiles = driverIds.length ? ok(await db.from('profiles').select('id, first_name, last_name').in('id', driverIds)) : [];
@@ -124,5 +128,5 @@ async function load(db: ReturnType<typeof createAdminSupabase>) {
     const all = ok(await db.from('payouts').select('id, driver_id').in('driver_id', driverIds).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000));
     for (const p of all) if (!latest.has(p.driver_id as string)) latest.set(p.driver_id as string, p.id as string);
   }
-  return { totals, payouts, refunds, owedList, profiles, latest, now: Date.now() };
+  return { totals, payouts, refunds, owedList, owedSummary: owedSummary[0] ?? { payments_owed: 0, total_kobo: 0 }, profiles, latest, now: Date.now() };
 }

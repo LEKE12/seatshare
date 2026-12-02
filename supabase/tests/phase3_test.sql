@@ -1,5 +1,5 @@
 begin;
-select plan(92);
+select plan(93);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -295,6 +295,10 @@ select ok(not has_function_privilege('anon', 'public.refunds_owed()', 'execute')
 select ok(not has_function_privilege('anon', 'public.driver_earnings_totals(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.driver_earnings_totals(uuid)', 'execute')
   and has_function_privilege('service_role', 'public.driver_earnings_totals(uuid)', 'execute'), 'driver_earnings_totals is service_role only');
+
+select ok(not has_function_privilege('anon', 'public.refunds_owed_summary()', 'execute')
+  and not has_function_privilege('authenticated', 'public.refunds_owed_summary()', 'execute')
+  and has_function_privilege('service_role', 'public.refunds_owed_summary()', 'execute'), 'refunds_owed_summary is service_role only');
 
 select * from finish();
 rollback;

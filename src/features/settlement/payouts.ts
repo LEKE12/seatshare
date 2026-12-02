@@ -65,7 +65,14 @@ export async function payoutDriver(
     if (/PAYOUT_PENDING|INSUFFICIENT/.test(error.message)) return { ok: false, message: NOT_PAYABLE };
     throw new Error(error.message);
   }
-  return driveTransfer(deps, { payoutId: payoutId as string, driverId, amount, transferRef, bank: app as Bank }, now);
+  // Send to the destination stored on the payout row, exactly what a re-drive will use.
+  const { data: stored, error: se } = await db
+    .from("payouts")
+    .select("bank_code, bank_account_number, bank_account_name")
+    .eq("id", payoutId as string)
+    .single();
+  if (se || !stored) throw new Error(se?.message ?? "payout missing");
+  return driveTransfer(deps, { payoutId: payoutId as string, driverId, amount, transferRef, bank: stored as Bank }, now);
 }
 
 type Bank = { bank_code: string; bank_account_number: string; bank_account_name: string };
@@ -116,17 +123,13 @@ export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMi
   });
   if (error) throw new Error(error.message);
   let n = 0;
-  for (const row of (data ?? []) as Array<{ payout_id: string; driver_id: string; amount_kobo: number; transfer_ref: string }>) {
+  for (const row of (data ?? []) as Array<{ payout_id: string; driver_id: string; amount_kobo: number; transfer_ref: string; bank_code: string | null; bank_account_number: string | null; bank_account_name: string | null }>) {
     try {
-      const { data: bank, error: be } = await deps.db
-        .from("driver_applications")
-        .select("bank_code, bank_account_number, bank_account_name")
-        .eq("user_id", row.driver_id)
-        .single();
-      if (be || !bank) throw new Error(be?.message ?? "bank details missing");
+      if (!row.bank_code || !row.bank_account_number || !row.bank_account_name) throw new Error("stored bank details missing");
+      const bank: Bank = { bank_code: row.bank_code, bank_account_number: row.bank_account_number, bank_account_name: row.bank_account_name };
       const r = await driveTransfer(
         deps,
-        { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref, bank: bank as Bank },
+        { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref, bank },
         now,
       );
       if (r.ok) n++;
