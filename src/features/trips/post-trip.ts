@@ -4,7 +4,7 @@ import type { MapsProvider, Place } from '@/features/maps/provider';
 import { isRateAllowed, rateBand } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { formatNaira } from '@/lib/money';
-import { addDays, lagosDate } from '@/lib/time/lagos';
+import { addDays, lagosDate, lagosLocalToUtc } from '@/lib/time/lagos';
 import { GENERATE_DAYS_AHEAD, departuresFor, isRealDate, isValidTime } from './schedule';
 import { canPostTrips } from './queries';
 
@@ -52,6 +52,9 @@ export async function postTrip(
   if (input.kind === 'one_off') {
     if (!isRealDate(input.oneOffDate) || input.oneOffDate < today || input.oneOffDate > addDays(today, 60)) {
       return fail('Choose a date within the next 60 days.');
+    }
+    if (lagosLocalToUtc(input.oneOffDate, input.departureTime).getTime() <= now.getTime()) {
+      return fail('Choose a departure time later today.');
     }
   } else if (input.kind === 'repeating') {
     const days = input.daysOfWeek;

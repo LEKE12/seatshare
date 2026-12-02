@@ -3,11 +3,13 @@ import { lagosDate } from '../../lib/time/lagos';
 import { GENERATE_DAYS_AHEAD, departuresFor } from './schedule';
 
 /** Creates missing instances for every active trip over the next 35 Lagos days. Idempotent; returns rows inserted. */
-export async function generateInstances(db: SupabaseClient, now: Date = new Date()): Promise<number> {
-  const { data: trips, error } = await db
+export async function generateInstances(db: SupabaseClient, now: Date = new Date(), options: { tripId?: string } = {}): Promise<number> {
+  let q = db
     .from('trips')
     .select('id, kind, departure_time, one_off_date, days_of_week, start_date, end_date, seats_offered')
     .eq('status', 'active');
+  if (options.tripId) q = q.eq('id', options.tripId);
+  const { data: trips, error } = await q;
   if (error) throw new Error(`generate instances: ${error.message}`);
 
   const today = lagosDate(now);

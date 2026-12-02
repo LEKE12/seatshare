@@ -70,10 +70,12 @@ describe('postTrip', () => {
     // Wed 2026-12-02 .. Tue 2027-01-05 (35 days): 24 weekdays after the 06:45 departure today has passed
     expect(inst).toHaveLength(24);
     expect(inst!.every((i) => i.seats_offered === 3)).toBe(true);
-    expect(await generateInstances(db, NOW)).toBe(0);
+    expect(await generateInstances(db, NOW, { tripId: r.tripId })).toBe(0);
     // later date adds the newly in-window days only
-    const added = await generateInstances(db, new Date('2026-12-09T09:00:00Z'));
+    const added = await generateInstances(db, new Date('2026-12-09T09:00:00Z'), { tripId: r.tripId });
     expect(added).toBe(5);
+    const { count } = await db.from('trip_instances').select('*', { count: 'exact', head: true }).eq('trip_id', r.tripId);
+    expect(count).toBe(29);
   });
 
   it('lists the driver trips and reports posting eligibility', async () => {
@@ -86,6 +88,15 @@ describe('postTrip', () => {
     expect(await canPostTrips(db, driver)).toEqual({ ok: true, vehicleSeats: 5, gender: 'female' });
     const nobody = await makeUser({ approved: false });
     expect(await canPostTrips(db, nobody)).toEqual({ ok: false, message: 'Only approved drivers can post trips.' });
+  });
+
+  it('accepts a one-off later today', async () => {
+    const driver = await makeUser();
+    const r = await postTrip(deps, driver, { ...base, kind: 'one_off', oneOffDate: '2026-12-02', departureTime: '18:30', daysOfWeek: undefined, startDate: undefined });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const { count } = await db.from('trip_instances').select('*', { count: 'exact', head: true }).eq('trip_id', r.tripId);
+    expect(count).toBe(1);
   });
 
   it('posts a one-off trip', async () => {
@@ -112,6 +123,8 @@ describe('postTrip', () => {
     await expectRejected(driver, { kind: 'one_off', oneOffDate: '2026-12-01' }, 'Choose a date within the next 60 days.');
     await expectRejected(driver, { kind: 'one_off', oneOffDate: '2027-02-02' }, 'Choose a date within the next 60 days.');
     await expectRejected(driver, { kind: 'one_off', oneOffDate: '2026-02-30' }, 'Choose a date within the next 60 days.');
+    // NOW is 10:00 Lagos on 2026-12-02: 06:45 today has passed, 18:30 has not
+    await expectRejected(driver, { kind: 'one_off', oneOffDate: '2026-12-02', departureTime: '06:45' }, 'Choose a departure time later today.');
     await expectRejected(driver, { daysOfWeek: [] }, 'Choose at least one day.');
     await expectRejected(driver, { daysOfWeek: [0, 8] }, 'Choose at least one day.');
     await expectRejected(driver, { startDate: '2026-12-01' }, 'Choose a start date from today onwards.');

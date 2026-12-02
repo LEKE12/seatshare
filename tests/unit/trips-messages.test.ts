@@ -6,7 +6,7 @@ describe('trip outcome messages', () => {
     for (const m of [
       'Only approved drivers can post trips.', 'Choose 2 to 6 different stops.', 'Enter a departure time like 06:45.',
       'Choose a date within the next 60 days.', 'Choose at least one day.', 'End date must be after the start date.',
-      'Price must be between ₦28 and ₦48 per km.', 'Only women drivers can offer women-only rides.', 'You can offer at most 3 seats.',
+      'Price must be between ₦28 and ₦48 per km.', 'Only women drivers can offer women-only rides.', 'You can offer at most 3 seats.', 'Choose a departure time later today.',
     ]) {
       expect(messageForCode(codeForMessage(m))).toBe(m);
     }
