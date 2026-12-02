@@ -3,20 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { submitVerification } from '@/features/identity/actions';
+import { resizeToJpeg } from '@/lib/files/resize';
 
 const MAX_SIDE = 1024;
-
-async function resizeToJpeg(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('resize failed'))), 'image/jpeg', 0.85),
-  );
-}
 
 export function VerifyForm() {
   const router = useRouter();
@@ -33,8 +22,15 @@ export function VerifyForm() {
       return;
     }
     setBusy(true);
+    let jpeg: Blob;
     try {
-      const jpeg = await resizeToJpeg(file);
+      jpeg = await resizeToJpeg(file, MAX_SIDE, 0.85);
+    } catch {
+      setMessage('Please take a clear selfie.');
+      setBusy(false);
+      return;
+    }
+    try {
       const fd = new FormData();
       fd.set('nin', nin);
       fd.set('selfie', new File([jpeg], 'selfie.jpg', { type: 'image/jpeg' }));
@@ -46,7 +42,7 @@ export function VerifyForm() {
       }
       setMessage(outcome.message);
     } catch {
-      setMessage('Please take a clear selfie.');
+      setMessage('Connection problem, please try again.');
     }
     setBusy(false);
   }

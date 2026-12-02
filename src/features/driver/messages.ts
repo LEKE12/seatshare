@@ -20,6 +20,7 @@ const MESSAGES = [
   'Please upload a JPG, PNG, WebP or PDF file.',
   'Please upload a JPG, PNG or WebP photo.',
   'That file is too large (max 8 MB).',
+  'That file is too large (max 4 MB).',
   'Please choose a file.',
   'Please choose your bank.',
   'Account number must be 10 digits.',
@@ -31,7 +32,7 @@ const MESSAGES = [
 ] as const;
 
 const STILL_NEEDED = MESSAGES.length - 1;
-const GENERIC = 26;
+const GENERIC = MESSAGES.indexOf('Something went wrong, please try again.');
 
 export function codeForMessage(message: string): string {
   if (message.startsWith(MESSAGES[STILL_NEEDED])) return `e${STILL_NEEDED}.${encodeURIComponent(message.slice(MESSAGES[STILL_NEEDED].length))}`;

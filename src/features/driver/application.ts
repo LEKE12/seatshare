@@ -17,7 +17,8 @@ type Profile = { first_name: string; last_name: string; date_of_birth: string };
 export type StepResult = { ok: true } | { ok: false; message: string };
 type Deps = { db: Db; provider: IdentityProvider; banks: BankResolver; now?: () => Date };
 
-export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 const PDF_KINDS: ReadonlyArray<DocumentKind> = ['vehicle_papers', 'insurance'];
 const DOCUMENT_KINDS: ReadonlyArray<DocumentKind> = ['vehicle_front', 'vehicle_back', 'vehicle_interior', 'vehicle_papers', 'insurance'];
 const PROVIDER_TIMEOUT_MS = 10_000;
@@ -217,7 +218,11 @@ export async function saveDocument(
   const type = sniffFileType(file.bytes);
   if (!type) return fail('Please upload a JPG, PNG, WebP or PDF file.');
   if (type === 'application/pdf' && !PDF_KINDS.includes(kind)) return fail('Please upload a JPG, PNG or WebP photo.');
-  if (file.bytes.byteLength > MAX_DOCUMENT_BYTES) return fail('That file is too large (max 8 MB).');
+  if (type === 'application/pdf') {
+    if (file.bytes.byteLength > MAX_PDF_BYTES) return fail('That file is too large (max 4 MB).');
+  } else if (file.bytes.byteLength > MAX_IMAGE_BYTES) {
+    return fail('That file is too large (max 8 MB).');
+  }
 
   const path = `${userId}/${kind}-${randomUUID()}.${EXT_FOR_TYPE[type]}`;
   const { error: uploadErr } = await db.storage.from('driver-docs').upload(path, file.bytes, { contentType: type });

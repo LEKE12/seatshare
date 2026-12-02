@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Selfie and driver document uploads (up to 8 MB) go through server actions (default limit is 1 MB).
-  experimental: { serverActions: { bodySizeLimit: '9mb' } },
+  // Uploads are resized client-side (images ~<1 MB) or capped at 4 MB (PDFs); stay under Vercel's ~4.5 MB request cap.
+  experimental: { serverActions: { bodySizeLimit: '4.5mb' } },
   // Required for Tailwind v4 under Turbopack (from create-next-app).
   turbopack: {
     rules: {

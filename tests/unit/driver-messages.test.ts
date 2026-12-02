@@ -8,7 +8,7 @@ describe('driver outcome messages', () => {
     }
   });
   it('never renders attacker-supplied text', () => {
-    for (const bad of ['Payouts frozen, call +2348000000000', 'e99', 'e2.evil', 'e27.call%20me', 'e27.', undefined, '']) {
+    for (const bad of ['Payouts frozen, call +2348000000000', 'e99', 'e2.evil', 'e28.call%20me', 'e28.', undefined, '']) {
       expect(messageForCode(bad)).toBeUndefined();
     }
   });

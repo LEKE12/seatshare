@@ -4,7 +4,8 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { messageForCode } from '@/features/driver/messages';
 import { getApplication } from '@/features/driver/application';
 import { NIGERIAN_BANKS } from '@/features/driver/banks';
-import { submitBank, submitDocument, submitForReview, submitLicence, submitVehicle } from '@/features/driver/actions';
+import { DocumentForm } from './document-form';
+import { submitBank, submitForReview, submitLicence, submitVehicle } from '@/features/driver/actions';
 
 const DOCS = [
   { kind: 'vehicle_front', label: 'Car front photo', pdf: false },
@@ -48,7 +49,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
       <h1 className="text-2xl font-semibold">Become a driver</h1>
       {app?.rejectionReason && (app.status === 'rejected' || app.status === 'draft') && (
         <p className="mt-2 text-gray-700">
-          Reviewer note: {app.rejectionReason}. Update this, then submit again.
+          Reviewer note: {/[.!?]$/.test(app.rejectionReason) ? app.rejectionReason : `${app.rejectionReason}.`} Update this, then submit again.
         </p>
       )}
 
@@ -90,14 +91,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
 
       <Section id="documents" title="3. Documents" done={DOCS.every((d) => have.has(d.kind))} error={err('documents')} saved={saved('documents')}>
         {DOCS.map((d) => (
-          <form key={d.kind} action={submitDocument} className="mt-3 border-t border-gray-100 pt-3">
-            <input type="hidden" name="kind" value={d.kind} />
-            <label className="block">
-              {d.label} <span className={have.has(d.kind) ? 'text-green-700' : 'text-gray-500'}>({have.has(d.kind) ? 'uploaded' : 'missing'})</span>
-              <input name="file" type="file" required accept={d.pdf ? 'image/jpeg,image/png,image/webp,application/pdf' : 'image/jpeg,image/png,image/webp'} className={input} />
-            </label>
-            <button className="mt-2 rounded border border-gray-400 px-3 py-1">{have.has(d.kind) ? 'Replace' : 'Upload'}</button>
-          </form>
+          <DocumentForm key={d.kind} kind={d.kind} label={d.label} pdf={d.pdf} uploaded={have.has(d.kind)} inputClass={input} />
         ))}
       </Section>
 

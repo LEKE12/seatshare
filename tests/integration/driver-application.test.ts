@@ -168,6 +168,15 @@ describe('driver application', () => {
     });
   });
 
+  it('caps PDFs at 4 MB', async () => {
+    const u = await makeUser(TUNDE);
+    const bigPdf = new Uint8Array(4 * 1024 * 1024 + 1);
+    bigPdf.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    expect(await saveDocument(deps, u, 'insurance', { bytes: bigPdf, contentType: 'application/pdf' })).toEqual({
+      ok: false, message: 'That file is too large (max 4 MB).',
+    });
+  });
+
   it('replaces a document and removes the old object', async () => {
     const u = await makeUser(TUNDE);
     await saveDocument(deps, u, 'vehicle_front', img);
