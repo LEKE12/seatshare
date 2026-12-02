@@ -17,6 +17,7 @@ export type Checks = { ownerNameMatches: boolean; insuranceValid: boolean; photo
 
 export const ALREADY_REVIEWED = 'Already reviewed.';
 export const CHECKS_REQUIRED = 'Please confirm all three checks.';
+export const OWN_APPLICATION = "You can't review your own application.";
 export const REASON_INVALID = 'Please give a reason of 10 to 500 characters.';
 const UNAVAILABLE = 'Something went wrong, please try again.';
 const SIGNED_URL_SECONDS = 600;
@@ -92,6 +93,8 @@ type Outcome = Database['public']['Tables']['driver_applications']['Update'];
 /** Atomic: only a row still 'submitted' is updated; the audit row is written after. */
 async function review(db: Db, adminId: string, id: string, patch: Outcome, action: string, details: Record<string, unknown>): Promise<StepResult> {
   if (!UUID.test(id)) return fail(ALREADY_REVIEWED);
+  const { data: target } = await db.from('driver_applications').select('user_id').eq('id', id).maybeSingle();
+  if (target?.user_id === adminId) return fail(OWN_APPLICATION);
   const now = new Date().toISOString();
   const { data, error } = await db
     .from('driver_applications')

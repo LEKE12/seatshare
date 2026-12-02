@@ -73,11 +73,12 @@ export async function verifyPerson(
   if (profile.verification_status === 'verified') return { status: 'verified' };
 
   const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
-  const { count } = await db
+  const { count, error: countErr } = await db
     .from('verification_attempts')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId).eq('kind', 'nin_selfie').eq('result', 'failed')
     .gte('created_at', since).lte('created_at', now.toISOString());
+  if (countErr) throw new Error(`Could not count verification attempts: ${countErr.message}`);
   if ((count ?? 0) >= MAX_FAILED_ATTEMPTS_24H) {
     return { status: 'rejected', message: 'Too many attempts. Try again in 24 hours.' };
   }
@@ -91,12 +92,6 @@ export async function verifyPerson(
 
   const ninHash = hashNin(nin, ninSecret);
   const duplicate = { status: 'rejected', message: 'This NIN is already linked to another account.' } as const;
-  const { data: dup } = await db.from('profiles').select('id').eq('nin_hash', ninHash).neq('id', userId).limit(1);
-  if (dup && dup.length > 0) {
-    await log('failed', 'duplicate_nin');
-    return duplicate;
-  }
-
   let result: NinResult;
   try {
     result = await withTimeout(provider.verifyNinWithSelfie({ nin, selfie }), PROVIDER_TIMEOUT_MS);
@@ -116,6 +111,13 @@ export async function verifyPerson(
   if (result.photoMatchScore < MIN_MATCH_SCORE) {
     await log('failed', 'selfie_mismatch');
     return { status: 'rejected', message: "Your selfie didn't match your NIN photo." };
+  }
+
+  // Only after the provider matched this person's face: otherwise anyone could probe whether a NIN is registered.
+  const { data: dup } = await db.from('profiles').select('id').eq('nin_hash', ninHash).neq('id', userId).limit(1);
+  if (dup && dup.length > 0) {
+    await log('failed', 'duplicate_nin');
+    return duplicate;
   }
 
   if (ageOn(result.dateOfBirth, now) < MIN_AGE) {

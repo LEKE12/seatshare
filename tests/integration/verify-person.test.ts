@@ -86,6 +86,20 @@ describe('verifyPerson', () => {
     expect((await attempts(u2, 'failed'))[0].reason).toBe('duplicate_nin');
   });
 
+  it('does not reveal a NIN is taken unless the provider matched the face (provider is called first)', async () => {
+    const u2 = await makeUser();
+    await recordConsent(db, u1);
+    await recordConsent(db, u2);
+    await run(u1, '12345678901');
+    let calls = 0;
+    const wrongFace = { ...provider, name: 'fake', verifyDriversLicence: provider.verifyDriversLicence.bind(provider),
+      verifyNinWithSelfie: async () => { calls += 1; return { ok: false, reason: 'selfie_mismatch' } as const; } };
+    const out = await verifyPerson({ db, provider: wrongFace, ninSecret: SECRET }, { userId: u2, nin: '12345678901', selfie });
+    expect(calls).toBe(1);
+    expect(out).toEqual({ status: 'rejected', message: "Your selfie didn't match your NIN photo." });
+    expect((await attempts(u2, 'failed'))[0].reason).toBe('selfie_mismatch');
+  });
+
   it('provider error is retry and not counted', async () => {
     await recordConsent(db, u1);
     for (let i = 0; i < 6; i++) {
@@ -144,7 +158,7 @@ describe('verifyPerson', () => {
     await recordConsent(db, u1);
     const racing = { ...provider, name: 'fake', verifyDriversLicence: provider.verifyDriversLicence.bind(provider),
       verifyNinWithSelfie: async (i: { nin: string; selfie: Uint8Array }) => {
-        // another account claims this NIN after the duplicate pre-check, before the save
+        // another account claims this NIN after the provider match, before the save
         await db.from('profiles').update({ nin_hash: hashNin(i.nin, SECRET) }).eq('id', u2);
         return provider.verifyNinWithSelfie(i);
       } };

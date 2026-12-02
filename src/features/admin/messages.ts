@@ -3,6 +3,7 @@ const MESSAGES = [
   'Already reviewed.',
   'Please confirm all three checks.',
   'Please give a reason of 10 to 500 characters.',
+  "You can't review your own application.",
   'Something went wrong, please try again.',
 ] as const;
 

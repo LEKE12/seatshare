@@ -37,9 +37,9 @@ async function makeApp(status: 'draft' | 'submitted', submittedAt: string): Prom
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await db.from('admin_audit_log').delete().eq('admin_id', id);
     await db.from('driver_applications').delete().eq('user_id', id);
-    await db.auth.admin.deleteUser(id);
+    const { error } = await db.auth.admin.deleteUser(id);
+    if (error) throw new Error(`cleanup failed for ${id}: ${error.message}`);
   }
 });
 
@@ -127,6 +127,19 @@ describe('admin review', () => {
     const { data: log } = await db.from('admin_audit_log').select('action, details').eq('target_id', app.id);
     expect(log![0].action).toBe('driver_rejected');
     expect(log![0].details).toMatchObject({ reason: 'Insurance certificate is expired.' });
+  });
+
+  it("an admin can't review their own application", async () => {
+    const admin = await makeUser(true);
+    const { data, error } = await db.from('driver_applications').insert({
+      user_id: admin, status: 'submitted', plate: `S${randomInt(100000, 999999)}XY`, submitted_at: '2026-11-30T10:00:00Z',
+    }).select('id').single();
+    if (error) throw error;
+    const msg = { ok: false, message: "You can't review your own application." };
+    expect(await approveApplication(db, admin, data.id, allChecks)).toEqual(msg);
+    expect(await rejectApplication(db, admin, data.id, 'a long enough reason')).toEqual(msg);
+    const { data: row } = await db.from('driver_applications').select('status').eq('id', data.id).single();
+    expect(row?.status).toBe('submitted');
   });
 
   it('rejects a non-uuid id', async () => {
