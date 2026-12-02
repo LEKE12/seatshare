@@ -4,9 +4,9 @@ select plan(9);
 -- Fixed ids: A and B are ordinary users, C is an admin.
 -- GoTrue stores phones without '+'.
 insert into auth.users (id, phone, aud, role) values
-  ('00000000-0000-0000-0000-00000000000a', '2348000000001', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000b', '2348000000002', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000c', '2348000000003', 'authenticated', 'authenticated');
+  ('00000000-0000-0000-0000-00000000000a', '2348000000901', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000b', '2348000000902', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000c', '2348000000903', 'authenticated', 'authenticated');
 
 update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-00000000000c';
 
@@ -23,7 +23,7 @@ insert into storage.objects (bucket_id, name) values
 -- 1. profile auto-created with E.164 phone
 select is(
   (select phone from public.profiles where id = '00000000-0000-0000-0000-00000000000a'),
-  '+2348000000001',
+  '+2348000000901',
   'profile auto-created with E.164 phone'
 );
 
@@ -70,7 +70,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated"}';
 
 -- 5. admin sees both applications
-select is((select count(*)::int from public.driver_applications), 2, 'admin sees both applications');
+select is((select count(*)::int from public.driver_applications where user_id in ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000b')), 2, 'admin sees both applications');
 
 -- 9. admin can read B's driver-docs object
 select is(
