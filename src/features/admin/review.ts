@@ -26,9 +26,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (message: string): StepResult => ({ ok: false, message });
 
 export async function assertAdmin(db: Db, userId: string): Promise<void> {
-  const { data, error } = await db.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
+  const { data, error } = await db.from('profiles').select('is_admin, status').eq('id', userId).maybeSingle();
   if (error) throw new Error(`Could not check admin status: ${error.message}`);
-  if (!data?.is_admin) throw new NotAdminError('Not an admin');
+  // A paused or removed admin has no admin powers.
+  if (!data?.is_admin || data.status !== 'active') throw new NotAdminError('Not an admin');
 }
 
 const fullName = (p: { first_name: string | null; last_name: string | null } | null) =>

@@ -33,7 +33,7 @@ export default async function AdminUserPage({
         Status: {u.status} · {reputationLabel({ avg: stats?.rating_avg == null ? null : Number(stats.rating_avg), trips: stats?.trips_count ?? 0 })}
       </p>
       {sp.done && <p role="status" className="mt-2 text-sm">Done.</p>}
-      {sp.e && <p role="alert" className="mt-2 text-sm text-red-700">That could not be completed.</p>}
+      {sp.e && <p role="alert" className="mt-2 text-sm text-red-700">{sp.e === '2' ? 'Admins can&apos;t be changed here.' : 'That could not be completed.'}</p>}
       {u.id === adminId ? <p className="mt-4 text-sm text-gray-600">You can&apos;t act on your own account.</p> : (
         <form action={setUserStatusAction} className="mt-4 space-y-2">
           <input type="hidden" name="user" value={u.id} />

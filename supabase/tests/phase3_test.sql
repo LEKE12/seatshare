@@ -1,5 +1,5 @@
 begin;
-select plan(93 + 21);
+select plan(93 + 21 + 4);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -359,6 +359,17 @@ select ok(not has_function_privilege('anon', 'public.search_trips(float8, float8
 select ok(not has_function_privilege('anon', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute'), 'instance_detail stays service_role only');
+
+select ok(not has_function_privilege('anon', 'public.set_user_status(uuid, uuid, text, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.set_user_status(uuid, uuid, text, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.set_user_status(uuid, uuid, text, text, timestamptz)', 'execute'), 'set_user_status is service_role only');
+select ok(not has_function_privilege('anon', 'public._is_active_admin(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._is_active_admin(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._is_active_admin(uuid)', 'execute'), '_is_active_admin is service_role only');
+update public.profiles set is_admin = true, status = 'paused' where id = '00000000-0000-0000-0000-0000000003a3';
+select is(public._is_active_admin('00000000-0000-0000-0000-0000000003a3'), false, 'a paused admin is not an active admin');
+select throws_ok($$select public.set_user_status('00000000-0000-0000-0000-0000000003a3', '00000000-0000-0000-0000-0000000003a1', 'pause', 'x', now())$$,
+  'P0001', 'NOT_ADMIN', 'a paused admin cannot moderate');
 
 select * from finish();
 rollback;

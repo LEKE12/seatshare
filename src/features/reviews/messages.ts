@@ -7,6 +7,7 @@ import {
   RATING_CLOSED,
 } from "./ratings";
 import {
+  DETAILS_TOO_LONG,
   PROBLEM_ALREADY,
   PROBLEM_CLOSED,
   PROBLEM_DETAILS,
@@ -27,6 +28,7 @@ const MESSAGES = [
   PROBLEM_DETAILS,
   PROBLEM_NOT_YOURS,
   REPORT_UNAVAILABLE,
+  DETAILS_TOO_LONG,
   "Something went wrong, please try again.",
 ] as const;
 const GENERIC = MESSAGES.length - 1;

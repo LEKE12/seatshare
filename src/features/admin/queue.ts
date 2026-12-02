@@ -41,6 +41,7 @@ export async function listQueue(
       .from("bookings")
       .select("id, passenger_id, disputed_at")
       .not("disputed_at", "is", null)
+      .order("disputed_at", { ascending: false })
       .limit(200),
     db.from("policy_settings").select("low_rating_max").eq("id", 1).single(),
     listFlaggedSenders(db, now),
@@ -165,14 +166,12 @@ export async function resolveReport(
     .eq("is_dispute", false)
     .select("id");
   if (!data || data.length === 0) return { ok: false };
-  const { error } = await db
-    .from("admin_audit_log")
-    .insert({
-      admin_id: adminId,
-      action: "report_resolved",
-      target_id: reportId,
-      details: { note: text },
-    });
+  const { error } = await db.from("admin_audit_log").insert({
+    admin_id: adminId,
+    action: "report_resolved",
+    target_id: reportId,
+    details: { note: text },
+  });
   return { ok: !error };
 }
 
@@ -192,13 +191,11 @@ export async function reviewRating(
     .is("reviewed_at", null)
     .select("id");
   if (!data || data.length === 0) return { ok: false };
-  const { error } = await db
-    .from("admin_audit_log")
-    .insert({
-      admin_id: adminId,
-      action: "rating_reviewed",
-      target_id: ratingId,
-      details: {},
-    });
+  const { error } = await db.from("admin_audit_log").insert({
+    admin_id: adminId,
+    action: "rating_reviewed",
+    target_id: ratingId,
+    details: {},
+  });
   return { ok: !error };
 }

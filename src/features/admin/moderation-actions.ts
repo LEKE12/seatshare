@@ -25,7 +25,7 @@ export async function setUserStatusAction(formData: FormData): Promise<void> {
     text(formData, "note"),
   );
   redirect(
-    `/admin/users/${encodeURIComponent(target)}?${r.ok ? "done=1" : "e=1"}`,
+    `/admin/users/${encodeURIComponent(target)}?${r.ok ? "done=1" : r.message ? "e=2" : "e=1"}`,
   );
 }
 

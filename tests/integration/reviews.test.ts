@@ -25,6 +25,8 @@ import { fileReport, reportProblem } from "@/features/reviews/reports";
 import { resolveDispute } from "@/features/reviews/disputes";
 import { listQueue } from "@/features/admin/queue";
 import { setUserStatus } from "@/features/admin/users";
+import { assertAdmin, NotAdminError } from "@/features/admin/review";
+import { listRateablePassengers } from "@/features/reviews/queries";
 import { deleteUserAndData } from "../../scripts/delete-user-core";
 
 const db = createClient<Database>(
@@ -483,5 +485,62 @@ describe("admin moderation", () => {
     await db.from("emergency_alerts").insert({ user_id: user, status: "open" });
     const q = await listQueue(db, NOW);
     expect(q[0].kind).toBe("alert");
+  });
+});
+
+describe("admin fix round 1", () => {
+  it("a paused admin has no admin powers; admins cannot be paused or removed here", async () => {
+    const admin = await makeUser({ admin: true });
+    const other = await makeUser({ admin: true });
+    const r = await completedRide();
+    await reportProblem(d(at(r.end, 30)), r.passenger, r.bookingId, "Problem");
+    expect(await setUserStatus(deps(NOW), admin, other, "pause", "x")).toEqual({
+      ok: false,
+      message: "Admins can't be changed here.",
+    });
+    expect(await setUserStatus(deps(NOW), admin, other, "remove", "x")).toMatchObject({ ok: false });
+    await db.from("profiles").update({ status: "paused" }).eq("id", admin);
+    await expect(assertAdmin(db as never, admin)).rejects.toBeInstanceOf(NotAdminError);
+    expect((await resolveDispute(deps(at(r.end, 40)), admin, r.bookingId, "refund_all")).ok).toBe(false);
+    expect(await setUserStatus(deps(NOW), admin, r.passenger, "pause", "x")).toEqual({ ok: false });
+    const { data: p } = await db.from("profiles").select("status").eq("id", r.passenger).single();
+    expect(p!.status).toBe("active");
+  });
+
+  it("remove leaves is_admin false", async () => {
+    const admin = await makeUser({ admin: true });
+    const user = await makeUser();
+    expect(await setUserStatus(deps(NOW), admin, user, "remove", "bad")).toEqual({ ok: true });
+    const { data } = await db.from("profiles").select("status, is_admin").eq("id", user).single();
+    expect(data).toEqual({ status: "removed", is_admin: false });
+  });
+
+  it("set_user_status is atomic: a failing audit insert rolls the status change back", async () => {
+    const admin = await makeUser({ admin: true });
+    const user = await makeUser();
+    const { error } = await db.rpc("set_user_status", {
+      p_admin: admin,
+      p_user: user,
+      p_action: "pause",
+      p_note: "x",
+      p_now: null as unknown as string,
+    });
+    expect(error).not.toBeNull();
+    const { data: p } = await db.from("profiles").select("status").eq("id", user).single();
+    expect(p!.status).toBe("active");
+    const { data: audit } = await db.from("admin_audit_log").select("id").eq("target_id", user);
+    expect(audit).toEqual([]);
+  });
+
+  it("lists the passengers a driver can still rate, and drops rated or expired ones", async () => {
+    const r = await completedRide();
+    const { data: inst } = await db.from("trip_instances").select("trip_id").eq("id", r.instId).single();
+    const tripId = inst!.trip_id;
+    const list = await listRateablePassengers(db, r.driver, tripId, at(r.end, 10));
+    expect(list.map((x) => x.bookingId)).toEqual([r.bookingId]);
+    expect(await listRateablePassengers(db, r.passenger, tripId, at(r.end, 10))).toEqual([]);
+    expect(await listRateablePassengers(db, r.driver, tripId, at(r.end, 8 * 24 * 60))).toEqual([]);
+    await rateBooking(d(at(r.end, 10)), r.driver, r.bookingId, { stars: 5, tags: ["Polite"] });
+    expect(await listRateablePassengers(db, r.driver, tripId, at(r.end, 11))).toEqual([]);
   });
 });

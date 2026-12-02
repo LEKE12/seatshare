@@ -7,6 +7,7 @@ import { messageForCode } from '@/features/cancel/messages';
 import { openDriverChatAction } from '@/features/tripday/actions';
 import { cancelInstanceAction, stopTripAction } from '@/features/cancel/actions';
 import { getDriverTripDetail } from '@/features/trips/queries';
+import { listRateablePassengers } from '@/features/reviews/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ export default async function DriverTripPage({
   const { id } = await params;
   const trip = await getDriverTripDetail(createAdminSupabase(), userId, id);
   if (!trip) notFound();
+  const rateable = await listRateablePassengers(createAdminSupabase(), userId, id, new Date());
 
   return (
     <main className="mx-auto w-full max-w-md p-6">
@@ -31,6 +33,19 @@ export default async function DriverTripPage({
           <button type="submit" className="text-sm underline">Stop this trip</button>
           <p className="text-xs text-gray-600">Cancels every upcoming day. Late cancellations count as strikes.</p>
         </form>
+      )}
+      {rateable.length > 0 && (
+        <section className="mt-4 rounded border border-gray-200 p-4">
+          <h2 className="font-medium">Rate your passengers</h2>
+          <ul className="mt-2 space-y-1">
+            {rateable.map((p) => (
+              <li key={p.bookingId}>
+                <Link href={`/rate/${p.bookingId}`} className="underline">Rate {p.name}</Link>
+                <span className="text-sm text-gray-600"> · {lagosDate(p.departureAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {trip.instances.length === 0 && <p className="mt-6 text-gray-600">No departures in the next 14 days.</p>}
       <ul className="mt-6 space-y-4">

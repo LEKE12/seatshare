@@ -1755,6 +1755,7 @@ export type Database = {
         Args: { p_instance: string; p_now: string };
         Returns: Json;
       };
+      _is_active_admin: { Args: { p_user: string }; Returns: boolean };
       _pick_boarding_code: {
         Args: { p_forced?: string[]; p_instance: string };
         Returns: string;
@@ -2086,6 +2087,16 @@ export type Database = {
           trips_count: number;
           women_only: boolean;
         }[];
+      };
+      set_user_status: {
+        Args: {
+          p_action: string;
+          p_admin: string;
+          p_note: string;
+          p_now: string;
+          p_user: string;
+        };
+        Returns: Json;
       };
       start_instance: {
         Args: { p_driver: string; p_instance: string; p_now: string };

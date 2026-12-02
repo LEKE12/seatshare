@@ -12,6 +12,7 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export const REPORT_UNAVAILABLE = "We couldn't file that report.";
+export const DETAILS_TOO_LONG = "Keep the details under 1000 characters.";
 export const PROBLEM_CLOSED =
   "The problem window has closed — use Report instead.";
 export const PROBLEM_ALREADY =
@@ -39,8 +40,7 @@ export async function fileReport(
   if (!REPORT_REASONS.includes(r?.reason))
     return { ok: false, message: REPORT_UNAVAILABLE };
   const details = String(r.details ?? "").trim();
-  if (details.length > 1000)
-    return { ok: false, message: "Keep the details under 1000 characters." };
+  if (details.length > 1000) return { ok: false, message: DETAILS_TOO_LONG };
 
   let reported: string | null = null;
   let bookingId: string | null = null;
@@ -105,8 +105,7 @@ export async function reportProblem(
     return { ok: false, message: PROBLEM_NOT_YOURS };
   const text = String(details ?? "").trim();
   if (text.length === 0) return { ok: false, message: PROBLEM_DETAILS };
-  if (text.length > 1000)
-    return { ok: false, message: "Keep the details under 1000 characters." };
+  if (text.length > 1000) return { ok: false, message: DETAILS_TOO_LONG };
   const { error } = await deps.db.rpc("report_problem", {
     p_passenger: passengerId,
     p_booking: bookingId,
