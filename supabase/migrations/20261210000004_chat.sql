@@ -60,6 +60,32 @@ $$;
 revoke all on function public.can_view_trip(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.can_view_trip(uuid, uuid) to service_role;
 
+-- Last message of each given conversation (server use; avoids loading whole histories).
+create function public.chat_last_messages(p_conversation_ids uuid[])
+returns table (conversation_id uuid, body text, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select distinct on (m.conversation_id) m.conversation_id, m.body, m.created_at
+  from public.messages m
+  where m.conversation_id = any (p_conversation_ids)
+  order by m.conversation_id, m.created_at desc, m.id desc;
+$$;
+revoke all on function public.chat_last_messages(uuid[]) from public, anon, authenticated;
+grant execute on function public.chat_last_messages(uuid[]) to service_role;
+
+-- Senders with at least p_min flagged messages in [p_from, p_to].
+create function public.chat_flagged_senders(p_from timestamptz, p_to timestamptz, p_min int)
+returns table (sender_id uuid, flagged_count bigint, last_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select m.sender_id, count(*), max(m.created_at)
+  from public.messages m
+  where m.flagged and m.created_at >= p_from and m.created_at <= p_to
+  group by m.sender_id
+  having count(*) >= p_min
+  order by count(*) desc, max(m.created_at) desc;
+$$;
+revoke all on function public.chat_flagged_senders(timestamptz, timestamptz, int) from public, anon, authenticated;
+grant execute on function public.chat_flagged_senders(timestamptz, timestamptz, int) to service_role;
+
 -- Realtime: participants receive new messages (RLS applies to the subscriber's JWT). Safe to re-run.
 do $$
 begin

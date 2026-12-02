@@ -1,5 +1,5 @@
 begin;
-select plan(39);
+select plan(43);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', '2348000001001', 'authenticated', 'authenticated'),
@@ -154,6 +154,14 @@ select throws_ok(
   $$insert into public.messages (conversation_id, sender_id, body) values ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000a2', 'hi')$$,
   '42501', null, 'authenticated cannot insert messages');
 reset role;
+
+select is(has_function_privilege('anon', 'public.chat_flagged_senders(timestamptz, timestamptz, int)', 'execute')
+  or has_function_privilege('authenticated', 'public.chat_flagged_senders(timestamptz, timestamptz, int)', 'execute'), false, 'clients cannot execute chat_flagged_senders');
+select is(has_function_privilege('anon', 'public.chat_last_messages(uuid[])', 'execute')
+  or has_function_privilege('authenticated', 'public.chat_last_messages(uuid[])', 'execute'), false, 'clients cannot execute chat_last_messages');
+select is(has_function_privilege('anon', 'public.can_view_trip(uuid, uuid)', 'execute')
+  or has_function_privilege('authenticated', 'public.can_view_trip(uuid, uuid)', 'execute'), false, 'clients cannot execute can_view_trip');
+select is(has_table_privilege('authenticated', 'public.messages', 'insert'), false, 'authenticated has no insert privilege on messages');
 
 select * from finish();
 rollback;

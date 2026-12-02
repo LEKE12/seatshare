@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireVerified, requireUser } from "@/lib/auth/guards";
+import { requireVerified } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { openConversation, sendMessage } from "./chat";
 import { codeForMessage } from "./messages";
@@ -22,7 +22,7 @@ export async function sendMessageAction(
   conversationId: string,
   text: string,
 ): Promise<{ ok: true; flagged: boolean } | { ok: false; message: string }> {
-  const { userId } = await requireUser();
+  const { userId } = await requireVerified();
   return sendMessage(
     { db: createAdminSupabase() },
     userId,

@@ -5,6 +5,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { FakeMapsProvider } from "@/features/maps/fake-provider";
 import { postTrip, type NewTripInput } from "@/features/trips/post-trip";
 import {
+  getConversationHeader,
   listConversations,
   listFlaggedSenders,
   openConversation,
@@ -137,6 +138,64 @@ afterEach(async () => {
     const { error } = await db.auth.admin.deleteUser(id);
     if (error) throw new Error(`cleanup failed for ${id}: ${error.message}`);
   }
+});
+
+describe("chat limits and checks", () => {
+  it("rejects a message whose masked form exceeds 1000 characters", async () => {
+    const driver = await makeUser({ driver: true });
+    const p = await makeUser();
+    const c = await open(p, await post(driver));
+    const text = "0123456789,".repeat(90); // 990 chars, masks to longer text
+    expect(text.length).toBeLessThanOrEqual(1000);
+    expect(await sendMessage({ db }, p, c, text)).toEqual({
+      ok: false,
+      message: "Messages can be up to 1000 characters.",
+    });
+    const { count } = await db
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", c);
+    expect(count).toBe(0);
+  });
+
+  it("refuses an unverified sender", async () => {
+    const driver = await makeUser({ driver: true });
+    const p = await makeUser();
+    const c = await open(p, await post(driver));
+    await db
+      .from("profiles")
+      .update({ verification_status: "unverified" })
+      .eq("id", p);
+    expect(await sendMessage({ db }, p, c, "hi")).toEqual({
+      ok: false,
+      message: "Verify your identity to chat.",
+    });
+  });
+
+  it("returns the latest message per conversation via SQL, and the header only to participants", async () => {
+    const driver = await makeUser({ driver: true });
+    const p = await makeUser();
+    const c = await open(p, await post(driver));
+    await sendMessage({ db, now: () => NOW }, p, c, "first");
+    await sendMessage(
+      { db, now: () => new Date(NOW.getTime() + 1000) },
+      driver,
+      c,
+      "second",
+    );
+    await sendMessage(
+      { db, now: () => new Date(NOW.getTime() + 2000) },
+      p,
+      c,
+      "third",
+    );
+    const [row] = await listConversations(db, driver);
+    expect(row.lastMessage).toBe("third");
+    expect(await getConversationHeader(db, p, c)).toMatchObject({
+      otherName: "Tunde B.",
+    });
+    expect(await getConversationHeader(db, await makeUser(), c)).toBeNull();
+  });
 });
 
 describe("chat", () => {

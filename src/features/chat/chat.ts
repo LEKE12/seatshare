@@ -115,6 +115,19 @@ export async function sendMessage(
   if (trimmed.length > 1000)
     return { ok: false, message: "Messages can be up to 1000 characters." };
 
+  const { data: me } = await db
+    .from("profiles")
+    .select("verification_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (me?.verification_status !== "verified")
+    return { ok: false, message: "Verify your identity to chat." };
+
+  const masked = maskMessage(trimmed);
+  // Masking can lengthen the text ("[number hidden]"); reject rather than silently cut content.
+  if (masked.body.length > 1000)
+    return { ok: false, message: "Messages can be up to 1000 characters." };
+
   const { data: trip } = await db
     .from("trips")
     .select("status")
@@ -134,7 +147,6 @@ export async function sendMessage(
       return { ok: false, message: CHAT_CLOSED };
   }
 
-  const masked = maskMessage(trimmed);
   const { error } = await db.from("messages").insert({
     conversation_id: conversationId,
     sender_id: userId,
@@ -179,7 +191,7 @@ export async function listConversations(
     ),
   ];
   const tripIds = [...new Set(convs.map((c) => c.trip_id))];
-  const [{ data: profiles }, { data: stops }, { data: msgs }] =
+  const [{ data: profiles }, { data: stops }, { data: lasts }] =
     await Promise.all([
       db
         .from("profiles")
@@ -190,20 +202,17 @@ export async function listConversations(
         .select("trip_id, position, name")
         .in("trip_id", tripIds)
         .order("position"),
-      db
-        .from("messages")
-        .select("conversation_id, body, created_at")
-        .in(
-          "conversation_id",
-          convs.map((c) => c.id),
-        )
-        .order("created_at", { ascending: false }),
+      db.rpc("chat_last_messages", {
+        p_conversation_ids: convs.map((c) => c.id),
+      }),
     ]);
   return convs
     .map((c) => {
       const otherId = c.passenger_id === userId ? c.driver_id : c.passenger_id;
       const s = (stops ?? []).filter((x) => x.trip_id === c.trip_id);
-      const last = (msgs ?? []).find((m) => m.conversation_id === c.id);
+      const last = (
+        (lasts ?? []) as Array<{ conversation_id: string; body: string }>
+      ).find((m) => m.conversation_id === c.id);
       return {
         id: c.id,
         tripId: c.trip_id,
@@ -216,39 +225,68 @@ export async function listConversations(
     .sort((a, b) => b.lastMessageAt!.getTime() - a.lastMessageAt!.getTime());
 }
 
-/** Senders with at least 3 flagged messages in the 7 days before `now`. */
+/** Senders with at least 3 flagged messages in the 7 days before `now` (aggregated in SQL). */
 export async function listFlaggedSenders(
   db: SupabaseClient,
   now: Date = new Date(),
 ): Promise<
   Array<{ userId: string; name: string; count: number; lastAt: Date }>
 > {
-  const { data } = await db
-    .from("messages")
-    .select("sender_id, created_at")
-    .eq("flagged", true)
-    .gte("created_at", new Date(now.getTime() - 7 * DAY_MS).toISOString())
-    .lte("created_at", now.toISOString());
-  const by = new Map<string, { count: number; lastAt: Date }>();
-  for (const m of data ?? []) {
-    const at = new Date(m.created_at);
-    const cur = by.get(m.sender_id) ?? { count: 0, lastAt: at };
-    by.set(m.sender_id, {
-      count: cur.count + 1,
-      lastAt: at > cur.lastAt ? at : cur.lastAt,
-    });
-  }
-  const ids = [...by.entries()].filter(([, v]) => v.count >= 3).map(([k]) => k);
-  if (ids.length === 0) return [];
+  const { data } = await db.rpc("chat_flagged_senders", {
+    p_from: new Date(now.getTime() - 7 * DAY_MS).toISOString(),
+    p_to: now.toISOString(),
+    p_min: 3,
+  });
+  const rows = (data ?? []) as Array<{
+    sender_id: string;
+    flagged_count: number;
+    last_at: string;
+  }>;
+  if (rows.length === 0) return [];
   const { data: profiles } = await db
     .from("profiles")
     .select("id, first_name, last_name")
-    .in("id", ids);
-  return ids
-    .map((id) => ({
-      userId: id,
-      name: displayName((profiles ?? []).find((p) => p.id === id)),
-      ...by.get(id)!,
-    }))
-    .sort((a, b) => b.count - a.count);
+    .in(
+      "id",
+      rows.map((r) => r.sender_id),
+    );
+  return rows.map((r) => ({
+    userId: r.sender_id,
+    name: displayName((profiles ?? []).find((p) => p.id === r.sender_id)),
+    count: Number(r.flagged_count),
+    lastAt: new Date(r.last_at),
+  }));
+}
+
+/** Header (other party and route) for one conversation, or null when the user is not a participant. */
+export async function getConversationHeader(
+  db: SupabaseClient,
+  userId: string,
+  conversationId: string,
+): Promise<{ otherName: string; route: string } | null> {
+  if (!UUID.test(String(conversationId))) return null;
+  const { data: c } = await db
+    .from("conversations")
+    .select("trip_id, passenger_id, driver_id")
+    .eq("id", conversationId)
+    .maybeSingle();
+  if (!c || (c.passenger_id !== userId && c.driver_id !== userId)) return null;
+  const otherId = c.passenger_id === userId ? c.driver_id : c.passenger_id;
+  const [{ data: p }, { data: stops }] = await Promise.all([
+    db
+      .from("profiles")
+      .select("first_name, last_name")
+      .eq("id", otherId)
+      .maybeSingle(),
+    db
+      .from("trip_stops")
+      .select("name")
+      .eq("trip_id", c.trip_id)
+      .order("position"),
+  ]);
+  const s = stops ?? [];
+  return {
+    otherName: displayName(p ?? undefined),
+    route: s.length ? `${s[0].name} → ${s[s.length - 1].name}` : "",
+  };
 }

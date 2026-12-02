@@ -24,41 +24,51 @@ export function Thread({
   useEffect(() => {
     // The browser client carries the user's session, so RLS limits events to this conversation's participants.
     const supabase = createBrowserSupabase();
-    const channel = supabase
-      .channel(`messages:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const m = payload.new as {
-            id: string;
-            sender_id: string;
-            body: string;
-            flagged: boolean;
-          };
-          setMessages((cur) =>
-            cur.some((x) => x.id === m.id)
-              ? cur
-              : [
-                  ...cur,
-                  {
-                    id: m.id,
-                    senderId: m.sender_id,
-                    body: m.body,
-                    flagged: m.flagged,
-                  },
-                ],
-          );
-        },
-      )
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    let cancelled = false;
+    void (async () => {
+      // Make sure Realtime uses the logged-in user's access token so RLS filters the events.
+      const { data } = await supabase.auth.getSession();
+      if (data.session)
+        await supabase.realtime.setAuth(data.session.access_token);
+      if (cancelled) return;
+      channel = supabase
+        .channel(`messages:${conversationId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            const m = payload.new as {
+              id: string;
+              sender_id: string;
+              body: string;
+              flagged: boolean;
+            };
+            setMessages((cur) =>
+              cur.some((x) => x.id === m.id)
+                ? cur
+                : [
+                    ...cur,
+                    {
+                      id: m.id,
+                      senderId: m.sender_id,
+                      body: m.body,
+                      flagged: m.flagged,
+                    },
+                  ],
+            );
+          },
+        )
+        .subscribe();
+    })();
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [conversationId]);
 
@@ -78,9 +88,10 @@ export function Thread({
         .from("messages")
         .select("id, sender_id, body, flagged")
         .eq("conversation_id", conversationId)
-        .order("created_at");
+        .order("created_at", { ascending: false })
+        .limit(200);
       if (data) {
-        const all = data.map((m) => ({
+        const all = [...data].reverse().map((m) => ({
           id: m.id,
           senderId: m.sender_id,
           body: m.body,

@@ -771,6 +771,22 @@ export type Database = {
         Args: { p_trip: string; p_user: string };
         Returns: boolean;
       };
+      chat_flagged_senders: {
+        Args: { p_from: string; p_min: number; p_to: string };
+        Returns: {
+          flagged_count: number;
+          last_at: string;
+          sender_id: string;
+        }[];
+      };
+      chat_last_messages: {
+        Args: { p_conversation_ids: string[] };
+        Returns: {
+          body: string;
+          conversation_id: string;
+          created_at: string;
+        }[];
+      };
       confirm_payment: {
         Args: {
           p_now: string;
