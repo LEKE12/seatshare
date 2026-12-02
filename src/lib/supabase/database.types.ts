@@ -412,6 +412,111 @@ export type Database = {
           },
         ];
       };
+      emergency_alerts: {
+        Row: {
+          booking_id: string | null;
+          created_at: string;
+          id: string;
+          instance_id: string | null;
+          lat: number | null;
+          lng: number | null;
+          note: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          created_at?: string;
+          id?: string;
+          instance_id?: string | null;
+          lat?: number | null;
+          lng?: number | null;
+          note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          user_id: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          created_at?: string;
+          id?: string;
+          instance_id?: string | null;
+          lat?: number | null;
+          lng?: number | null;
+          note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "emergency_alerts_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "emergency_alerts_instance_id_fkey";
+            columns: ["instance_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "emergency_alerts_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "emergency_alerts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      emergency_contacts: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          phone: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          phone: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          phone?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "emergency_contacts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fake_outbox: {
         Row: {
           body: string;
@@ -902,6 +1007,33 @@ export type Database = {
           verified_at?: string | null;
         };
         Relationships: [];
+      };
+      share_links: {
+        Row: {
+          booking_id: string;
+          created_at: string;
+          token: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id: string;
+          created_at?: string;
+          token: string;
+        };
+        Update: {
+          booking_id?: string;
+          created_at?: string;
+          token?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "share_links_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: true;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       trip_instances: {
         Row: {

@@ -1,5 +1,5 @@
 begin;
-select plan(58);
+select plan(69);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -185,6 +185,38 @@ update public.trip_instances set status = 'completed' where id = '00000000-0000-
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
 select is((select count(*)::int from public.instance_locations), 0, 'the location is hidden once the instance is no longer in progress');
+reset role;
+
+-- Task 7: safety (share links, emergency contacts and alerts).
+select ok(not has_function_privilege('anon', 'public.enforce_max_emergency_contacts()', 'execute')
+  and not has_function_privilege('authenticated', 'public.enforce_max_emergency_contacts()', 'execute')
+  and has_function_privilege('service_role', 'public.enforce_max_emergency_contacts()', 'execute'), 'enforce_max_emergency_contacts is service_role only');
+select lives_ok($$insert into public.emergency_contacts (user_id, name, phone) values
+  ('00000000-0000-0000-0000-0000000003a1', 'One', '+2348011111111'),
+  ('00000000-0000-0000-0000-0000000003a1', 'Two', '+2348022222222'),
+  ('00000000-0000-0000-0000-0000000003a1', 'Three', '+2348033333333')$$, 'three contacts are accepted');
+select throws_ok($$insert into public.emergency_contacts (user_id, name, phone)
+  values ('00000000-0000-0000-0000-0000000003a1', 'Four', '+2348044444444')$$, '23514', null, 'a fourth contact is rejected in SQL');
+insert into public.emergency_alerts (id, user_id) values
+  ('00000000-0000-0000-0000-0000000003f9', '00000000-0000-0000-0000-0000000003a1');
+update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000003a2';
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
+select is((select count(*)::int from public.emergency_contacts), 3, 'a user reads their own contacts');
+select is((select count(*)::int from public.emergency_alerts where id = '00000000-0000-0000-0000-0000000003f9'), 0, 'a non-admin reads no alerts');
+select throws_ok($$insert into public.emergency_contacts (user_id, name, phone)
+  values ('00000000-0000-0000-0000-0000000003a1', 'X', '+2348055555555')$$, '42501', null, 'authenticated cannot write contacts');
+select throws_ok($$insert into public.emergency_alerts (user_id) values ('00000000-0000-0000-0000-0000000003a1')$$,
+  '42501', null, 'authenticated cannot write alerts');
+select throws_ok($$select * from public.share_links$$, '42501', null, 'authenticated cannot read share links');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
+select is((select count(*)::int from public.emergency_contacts), 0, 'users cannot read other users contacts');
+select is((select count(*)::int from public.emergency_alerts where id = '00000000-0000-0000-0000-0000000003f9'), 1, 'an admin reads alerts');
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select throws_ok($$select * from public.emergency_alerts$$, '42501', null, 'anon cannot read alerts');
 reset role;
 
 select * from finish();

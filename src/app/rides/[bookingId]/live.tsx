@@ -6,6 +6,7 @@ import { locationFreshness } from '@/features/tripday/freshness';
 import { applyLocation, shouldSubscribe, type LiveState } from '@/features/tripday/live-state';
 import { QUICK_MESSAGES } from '@/features/tripday/quick-texts';
 import { sendQuickMessageAction } from '@/features/tripday/actions';
+import { EmergencySheet, ShareTripButton } from '@/features/safety/emergency-sheet';
 
 type Loc = { lat: number; lng: number; recordedAt: string };
 
@@ -83,6 +84,8 @@ export function Live({
         ))}
       </div>
       {note && <p role="status" className="text-sm">{note}</p>}
+      <ShareTripButton bookingId={bookingId} />
+      <EmergencySheet bookingId={bookingId} />
     </section>
   );
 }

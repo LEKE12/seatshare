@@ -6,6 +6,7 @@ import {
   sendQuickMessageAction, startTripAction, updateLocationAction,
 } from '@/features/tripday/actions';
 import { QUICK_MESSAGES } from '@/features/tripday/quick-texts';
+import { EmergencySheet } from '@/features/safety/emergency-sheet';
 
 type Passenger = { bookingId: string; name: string; pickupPosition: number; dropoffPosition: number; status: string };
 type Stop = { position: number; name: string };
@@ -159,6 +160,7 @@ export function RunClient({
         </>
       )}
       {status !== 'scheduled' && status !== 'in_progress' && <p className="text-gray-700">This trip is {status.replace('_', ' ')}.</p>}
+      {status !== 'completed' && <EmergencySheet instanceId={instanceId} />}
       <div>
         <h2 className="text-lg font-medium">Passengers by stop</h2>
         {stops.map((s) => {
