@@ -495,6 +495,39 @@ export type Database = {
           },
         ];
       };
+      instance_stop_arrivals: {
+        Row: {
+          arrived_at: string;
+          instance_id: string;
+          lat: number;
+          lng: number;
+          position: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          arrived_at: string;
+          instance_id: string;
+          lat: number;
+          lng: number;
+          position: number;
+        };
+        Update: {
+          arrived_at?: string;
+          instance_id?: string;
+          lat?: number;
+          lng?: number;
+          position?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "instance_stop_arrivals_instance_id_fkey";
+            columns: ["instance_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ledger_entries: {
         Row: {
           account: string;
@@ -1086,6 +1119,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      _end_instance: {
+        Args: { p_instance: string; p_now: string };
+        Returns: Json;
+      };
       _pick_boarding_code: {
         Args: { p_forced?: string[]; p_instance: string };
         Returns: string;
@@ -1103,6 +1140,27 @@ export type Database = {
         Args: { p_now: string; p_user: string };
         Returns: undefined;
       };
+      answer_unconfirmed: {
+        Args: {
+          p_booking: string;
+          p_now: string;
+          p_passenger: string;
+          p_rode: boolean;
+        };
+        Returns: undefined;
+      };
+      arrive_at_stop: {
+        Args: {
+          p_driver: string;
+          p_instance: string;
+          p_lat: number;
+          p_lng: number;
+          p_now: string;
+          p_position: number;
+        };
+        Returns: undefined;
+      };
+      auto_end_instances: { Args: { p_now: string }; Returns: Json };
       board_with_code: {
         Args: {
           p_code: string;
@@ -1124,6 +1182,7 @@ export type Database = {
         Args: { p_driver: string; p_instance: string; p_now: string };
         Returns: Json;
       };
+      cancel_no_show_instances: { Args: { p_now: string }; Returns: Json };
       chat_flagged_senders: {
         Args: { p_from: string; p_min: number; p_to: string };
         Returns: {
@@ -1162,6 +1221,7 @@ export type Database = {
           r_passengers: number;
         }[];
       };
+      complete_unconfirmed: { Args: { p_now: string }; Returns: number };
       confirm_payment: {
         Args: {
           p_now: string;
@@ -1191,6 +1251,14 @@ export type Database = {
         Returns: number;
       };
       driver_is_active: { Args: { p_driver: string }; Returns: boolean };
+      drop_off: {
+        Args: { p_booking: string; p_driver: string; p_now: string };
+        Returns: Json;
+      };
+      end_instance: {
+        Args: { p_driver: string; p_instance: string; p_now: string };
+        Returns: Json;
+      };
       expire_requests: { Args: { p_now: string }; Returns: number };
       instance_detail: {
         Args: {
@@ -1222,6 +1290,10 @@ export type Database = {
       };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      mark_no_show: {
+        Args: { p_booking: string; p_driver: string; p_now: string };
+        Returns: undefined;
+      };
       mark_payment_failed: {
         Args: { p_reference: string };
         Returns: undefined;

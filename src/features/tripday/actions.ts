@@ -10,6 +10,8 @@ import { startTrip } from "./start";
 import { updateLocation } from "./location";
 import { boardPassenger } from "./boarding";
 import { sendQuickMessage } from "./quick-messages";
+import { arriveAtStop, markNoShow, dropOff } from "./stops";
+import { endTrip, answerUnconfirmed } from "./end";
 
 export async function startTripAction(
   instanceId: string,
@@ -41,6 +43,49 @@ export async function boardPassengerAction(
     instanceId,
     code,
   );
+}
+
+export async function arriveAtStopAction(
+  instanceId: string,
+  position: number,
+  at: { lat: number; lng: number },
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { userId } = await requireActive();
+  return arriveAtStop({ db: createAdminSupabase() }, userId, instanceId, position, at);
+}
+
+export async function markNoShowAction(
+  bookingId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { userId } = await requireActive();
+  return markNoShow({ db: createAdminSupabase() }, userId, bookingId);
+}
+
+export async function dropOffAction(
+  bookingId: string,
+): Promise<{ ok: boolean; ended?: boolean }> {
+  const { userId } = await requireActive();
+  const db = createAdminSupabase();
+  return dropOff({ db, notifier: getNotifier(db) }, userId, bookingId);
+}
+
+export async function endTripAction(
+  instanceId: string,
+): Promise<
+  | { ok: true; completed: number; notBoarded: number }
+  | { ok: false; message: string }
+> {
+  const { userId } = await requireActive();
+  const db = createAdminSupabase();
+  return endTrip({ db, notifier: getNotifier(db) }, userId, instanceId);
+}
+
+export async function answerUnconfirmedAction(
+  bookingId: string,
+  rode: boolean,
+): Promise<{ ok: boolean }> {
+  const { userId } = await requireActive();
+  return answerUnconfirmed({ db: createAdminSupabase() }, userId, bookingId, rode);
 }
 
 export async function sendQuickMessageAction(

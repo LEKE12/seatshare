@@ -5,6 +5,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getRideView } from '@/features/tripday/queries';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { Live } from './live';
+import { Unconfirmed } from './unconfirmed';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,8 @@ export default async function RidePage({ params }: { params: Promise<{ bookingId
       <h1 className="mt-2 text-2xl font-semibold">{v.pickupName} → {v.dropoffName}</h1>
       <p className="text-gray-700">Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)} · {v.driverName}</p>
       {v.car && <p className="text-sm text-gray-700">{v.car}</p>}
-      {!live && <p className="mt-2">This booking is not active.</p>}
+      {v.bookingStatus === 'not_boarded' && <Unconfirmed bookingId={v.bookingId} driverName={v.driverName} />}
+      {!live && v.bookingStatus !== 'not_boarded' && <p className="mt-2">This booking is not active.</p>}
       {live && v.bookingStatus === 'confirmed' && (
         v.boardingCode ? (
           <div className="mt-4 rounded border p-4 text-center">

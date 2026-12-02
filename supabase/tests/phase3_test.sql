@@ -1,5 +1,5 @@
 begin;
-select plan(48);
+select plan(58);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -135,6 +135,36 @@ select ok(not has_function_privilege('anon', 'public.claim_booking_reminders(tim
 select ok(not has_function_privilege('anon', 'public.claim_driver_reminders(timestamptz, int)', 'execute')
   and not has_function_privilege('authenticated', 'public.claim_driver_reminders(timestamptz, int)', 'execute')
   and has_function_privilege('service_role', 'public.claim_driver_reminders(timestamptz, int)', 'execute'), 'claim_driver_reminders is service_role only');
+
+select ok(not has_function_privilege('anon', 'public.arrive_at_stop(uuid, uuid, int, float8, float8, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.arrive_at_stop(uuid, uuid, int, float8, float8, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.arrive_at_stop(uuid, uuid, int, float8, float8, timestamptz)', 'execute'), 'arrive_at_stop is service_role only');
+select ok(not has_function_privilege('anon', 'public.mark_no_show(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.mark_no_show(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.mark_no_show(uuid, uuid, timestamptz)', 'execute'), 'mark_no_show is service_role only');
+select ok(not has_function_privilege('anon', 'public._end_instance(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._end_instance(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._end_instance(uuid, timestamptz)', 'execute'), '_end_instance is service_role only');
+select ok(not has_function_privilege('anon', 'public.end_instance(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.end_instance(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.end_instance(uuid, uuid, timestamptz)', 'execute'), 'end_instance is service_role only');
+select ok(not has_function_privilege('anon', 'public.drop_off(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.drop_off(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.drop_off(uuid, uuid, timestamptz)', 'execute'), 'drop_off is service_role only');
+select ok(not has_function_privilege('anon', 'public.answer_unconfirmed(uuid, uuid, boolean, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.answer_unconfirmed(uuid, uuid, boolean, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.answer_unconfirmed(uuid, uuid, boolean, timestamptz)', 'execute'), 'answer_unconfirmed is service_role only');
+select ok(not has_function_privilege('anon', 'public.complete_unconfirmed(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.complete_unconfirmed(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.complete_unconfirmed(timestamptz)', 'execute'), 'complete_unconfirmed is service_role only');
+select ok(not has_function_privilege('anon', 'public.auto_end_instances(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.auto_end_instances(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.auto_end_instances(timestamptz)', 'execute'), 'auto_end_instances is service_role only');
+select ok(not has_function_privilege('anon', 'public.cancel_no_show_instances(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cancel_no_show_instances(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.cancel_no_show_instances(timestamptz)', 'execute'), 'cancel_no_show_instances is service_role only');
+select ok(not has_table_privilege('authenticated', 'public.instance_stop_arrivals', 'select')
+  and not has_table_privilege('anon', 'public.instance_stop_arrivals', 'select'), 'clients cannot read stop arrivals');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';

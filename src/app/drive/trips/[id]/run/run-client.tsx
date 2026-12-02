@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import {
-  boardPassengerAction, sendQuickMessageAction, startTripAction, updateLocationAction,
+  arriveAtStopAction, boardPassengerAction, dropOffAction, endTripAction, markNoShowAction,
+  sendQuickMessageAction, startTripAction, updateLocationAction,
 } from '@/features/tripday/actions';
 import { QUICK_MESSAGES } from '@/features/tripday/quick-texts';
 
@@ -11,9 +12,18 @@ type Stop = { position: number; name: string };
 
 const SEND_EVERY_MS = 10_000;
 
+function lagosClock(d: Date): string {
+  return new Date(d.getTime() + 60 * 60_000).toISOString().slice(11, 16);
+}
+
 export function RunClient({
-  instanceId, status: initialStatus, stops, passengers: initialPassengers,
-}: { instanceId: string; status: string; stops: Stop[]; passengers: Passenger[] }) {
+  instanceId, status: initialStatus, stops, passengers: initialPassengers, arrivals: initialArrivals, noShowWaitMinutes,
+}: {
+  instanceId: string; status: string; stops: Stop[]; passengers: Passenger[];
+  arrivals: Record<number, string>; noShowWaitMinutes: number;
+}) {
+  const [arrivals, setArrivals] = useState(initialArrivals);
+  const [clock, setClock] = useState(() => Date.now());
   const [status, setStatus] = useState(initialStatus);
   const [passengers, setPassengers] = useState(initialPassengers);
   const [code, setCode] = useState('');
@@ -54,6 +64,11 @@ export function RunClient({
     };
   }, [status, instanceId, geoSupported]);
 
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+
   const waiting = passengers.filter((p) => p.status === 'confirmed');
   const nextStop = stops.find((s) => waiting.some((p) => p.pickupPosition === s.position));
 
@@ -72,6 +87,46 @@ export function RunClient({
         setCode('');
         setPassengers((cur) => cur.map((p) => (p.bookingId === r.bookingId ? { ...p, status: 'boarded' } : p)));
       } else setMessage(r.message);
+    });
+  }
+  function arrive(position: number) {
+    if (!geoSupported) { setMessage('This browser cannot share your location.'); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        startTransition(async () => {
+          const r = await arriveAtStopAction(instanceId, position, { lat: pos.coords.latitude, lng: pos.coords.longitude });
+          if (r.ok) {
+            setArrivals((cur) => (cur[position] ? cur : { ...cur, [position]: new Date().toISOString() }));
+            setMessage('Checked in.');
+          } else setMessage(r.message);
+        });
+      },
+      () => setMessage('Allow location to check in at the stop.'),
+      { enableHighAccuracy: true },
+    );
+  }
+  function noShow(bookingId: string) {
+    startTransition(async () => {
+      const r = await markNoShowAction(bookingId);
+      if (r.ok) {
+        setPassengers((cur) => cur.map((p) => (p.bookingId === bookingId ? { ...p, status: 'no_show' } : p)));
+        setMessage('Marked as a no-show.');
+      } else setMessage(r.message);
+    });
+  }
+  function dropped(bookingId: string) {
+    startTransition(async () => {
+      const r = await dropOffAction(bookingId);
+      if (!r.ok) { setMessage("Couldn't drop off this passenger."); return; }
+      setPassengers((cur) => cur.map((p) => (p.bookingId === bookingId ? { ...p, status: 'completed' } : p)));
+      if (r.ended) { setStatus('completed'); setMessage('Trip complete.'); } else setMessage('Dropped off.');
+    });
+  }
+  function end() {
+    startTransition(async () => {
+      const r = await endTripAction(instanceId);
+      if (r.ok) { setStatus('completed'); setMessage(`Trip ended. ${r.completed} completed, ${r.notBoarded} never boarded.`); }
+      else setMessage(r.message);
     });
   }
   function quick(bookingId: string, text: string) {
@@ -100,6 +155,7 @@ export function RunClient({
               onChange={(e) => setCode(e.target.value)} placeholder="4-digit code" className="w-32 rounded border p-2" />
             <button type="submit" disabled={pending || code.length !== 4} className="rounded border px-3 py-2 disabled:opacity-50">Board</button>
           </form>
+          <button type="button" onClick={end} disabled={pending} className="rounded border px-3 py-2 disabled:opacity-50">End trip</button>
         </>
       )}
       {status !== 'scheduled' && status !== 'in_progress' && <p className="text-gray-700">This trip is {status.replace('_', ' ')}.</p>}
@@ -111,10 +167,20 @@ export function RunClient({
           return (
             <div key={s.position} className="mt-2">
               <p className="font-medium">{s.name}</p>
+              {status === 'in_progress' && (arrivals[s.position]
+                ? <p className="text-sm text-gray-700">Arrived at {lagosClock(new Date(arrivals[s.position]))}</p>
+                : <button type="button" onClick={() => arrive(s.position)} disabled={pending} className="rounded border px-2 py-1 text-sm">Arrived at {s.name}</button>)}
               <ul className="space-y-2">
                 {here.map((p) => (
                   <li key={p.bookingId} className="rounded border p-2">
-                    <p>{p.name} {p.status === 'boarded' ? '· on board' : '· waiting'}</p>
+                    <p>{p.name} {p.status === 'boarded' ? '· on board' : p.status === 'confirmed' ? '· waiting' : p.status === 'no_show' ? '· no-show' : '· dropped off'}</p>
+                    {status === 'in_progress' && p.status === 'boarded' && (
+                      <button type="button" onClick={() => dropped(p.bookingId)} disabled={pending} className="mt-1 rounded border px-2 py-1 text-sm">Dropped off</button>
+                    )}
+                    {status === 'in_progress' && p.status === 'confirmed' && arrivals[p.pickupPosition]
+                      && clock >= new Date(arrivals[p.pickupPosition]).getTime() + noShowWaitMinutes * 60_000 && (
+                      <button type="button" onClick={() => noShow(p.bookingId)} disabled={pending} className="mt-1 rounded border px-2 py-1 text-sm">No-show</button>
+                    )}
                     <div className="mt-1 flex flex-wrap gap-2">
                       {QUICK_MESSAGES.driver.map((t) => (
                         <button key={t} type="button" onClick={() => quick(p.bookingId, t)} disabled={pending} className="rounded border px-2 py-1 text-xs">{t}</button>

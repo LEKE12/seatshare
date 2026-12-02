@@ -38,6 +38,9 @@ export type RunView = {
   status: string;
   departureAt: Date;
   stops: StopXY[];
+  /** Stop position -> ISO time the driver checked in there. */
+  arrivals: Record<number, string>;
+  noShowWaitMinutes: number;
   passengers: Array<{
     bookingId: string;
     name: string;
@@ -99,13 +102,17 @@ export async function getRunView(
     }
   }
   if (!inst) return null;
-  const [stops, { data: bookings }] = await Promise.all([
+  const [stops, { data: arrivals }, { data: bookings }] = await Promise.all([
     stopsOf(db, tripId),
+    db
+      .from("instance_stop_arrivals")
+      .select("position, arrived_at")
+      .eq("instance_id", inst.id),
     db
       .from("bookings")
       .select("id, passenger_id, status, pickup_position, dropoff_position")
       .eq("trip_instance_id", inst.id)
-      .in("status", ["confirmed", "boarded"]),
+      .in("status", ["confirmed", "boarded", "no_show", "completed"]),
   ]);
   const ids = [...new Set((bookings ?? []).map((b) => b.passenger_id))];
   const { data: profiles } = ids.length
@@ -120,6 +127,10 @@ export async function getRunView(
     status: inst.status,
     departureAt: new Date(inst.departure_at),
     stops,
+    arrivals: Object.fromEntries(
+      (arrivals ?? []).map((a) => [a.position, a.arrived_at]),
+    ),
+    noShowWaitMinutes: policy.noShowWaitMinutes,
     passengers: (bookings ?? []).map((b) => ({
       bookingId: b.id,
       name: displayName((profiles ?? []).find((p) => p.id === b.passenger_id)),

@@ -25,6 +25,8 @@ export default async function RunPage({
         instanceId={view.instanceId}
         status={view.status}
         stops={view.stops.map((s) => ({ position: s.position, name: s.name }))}
+        arrivals={view.arrivals}
+        noShowWaitMinutes={view.noShowWaitMinutes}
         passengers={view.passengers}
       />
     </main>
