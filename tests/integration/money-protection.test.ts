@@ -109,7 +109,9 @@ describe('money protection', () => {
       bank_code: '058', bank_account_number: '0123456789', bank_account_name: 'Tunde Bakare',
     });
     expect((await db.from('driver_documents').select('id').eq('application_id', app0!.id)).data).toHaveLength(0);
-    const mine = await listMyBookings(db, passenger.id, ['confirmed']);
+    // The driver's future departures are cancelled with a full refund (Phase 3 task 3), but past bookings keep the car.
+    expect(await listMyBookings(db, passenger.id, ['confirmed'])).toHaveLength(0);
+    const mine = await listMyBookings(db, passenger.id, ['cancelled_by_driver']);
     expect(mine).toHaveLength(1);
     expect(mine[0].car).toBe('silver Toyota Corolla');
     const { data: t } = await db.from('trips').select('status').eq('id', tripId).single();

@@ -3,11 +3,12 @@ import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { messageForCode } from '@/features/cancel/messages';
 import { canPostTrips, listDriverTrips } from '@/features/trips/queries';
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export default async function DrivePage({ searchParams }: { searchParams: Promise<{ posted?: string }> }) {
+export default async function DrivePage({ searchParams }: { searchParams: Promise<{ posted?: string; stopped?: string; e?: string }> }) {
   const { userId } = await requireVerified();
   const sp = await searchParams;
   const db = createAdminSupabase();
@@ -27,6 +28,8 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-2xl font-semibold">Your trips</h1>
       {sp.posted === '1' && <p role="status" className="mt-2 text-green-700">Trip posted.</p>}
+      {sp.stopped === '1' && <p role="status" className="mt-2 text-green-700">Trip stopped. Upcoming departures were cancelled.</p>}
+      {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
       <Link href="/drive/new" className="mt-4 block rounded bg-black p-3 text-center text-white">Post a trip</Link>
       {trips.length === 0 && <p className="mt-6 text-gray-600">You have not posted any trips yet.</p>}
       <ul className="mt-6 space-y-4">

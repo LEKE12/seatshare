@@ -84,6 +84,8 @@ export type DriverTripInstance = {
 };
 export type DriverTripDetail = {
   id: string;
+  kind: 'one_off' | 'repeating';
+  status: 'active' | 'stopped';
   stops: Array<{ position: number; name: string }>;
   instances: DriverTripInstance[];
 };
@@ -99,7 +101,7 @@ export async function getDriverTripDetail(
 ): Promise<DriverTripDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(String(tripId))) return null;
   const { data: trip } = await db
-    .from('trips').select('id, driver_id, trip_stops(position, name)').eq('id', tripId).maybeSingle();
+    .from('trips').select('id, driver_id, kind, status, trip_stops(position, name)').eq('id', tripId).maybeSingle();
   if (!trip || trip.driver_id !== driverId) return null;
   const stops = [...(trip.trip_stops as Array<{ position: number; name: string }>)].sort((a, b) => a.position - b.position);
 
@@ -110,7 +112,7 @@ export async function getDriverTripDetail(
     .gt('departure_at', now.toISOString()).lte('departure_at', until.toISOString())
     .order('departure_at');
   const instances = insts ?? [];
-  if (instances.length === 0) return { id: trip.id, stops, instances: [] };
+  if (instances.length === 0) return { id: trip.id, kind: trip.kind, status: trip.status, stops, instances: [] };
 
   const { data: bookings } = await db
     .from('bookings')
@@ -132,6 +134,8 @@ export async function getDriverTripDetail(
 
   return {
     id: trip.id,
+    kind: trip.kind,
+    status: trip.status,
     stops,
     instances: instances.map((i) => {
       const mine = live.filter((b) => b.trip_instance_id === i.id);

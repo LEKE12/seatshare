@@ -342,6 +342,46 @@ export type Database = {
           },
         ];
       };
+      driver_strikes: {
+        Row: {
+          created_at: string;
+          driver_id: string;
+          id: string;
+          instance_id: string;
+          tier: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          driver_id: string;
+          id?: string;
+          instance_id: string;
+          tier: string;
+        };
+        Update: {
+          created_at?: string;
+          driver_id?: string;
+          id?: string;
+          instance_id?: string;
+          tier?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "driver_strikes_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "driver_strikes_instance_id_fkey";
+            columns: ["instance_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fake_outbox: {
         Row: {
           body: string;
@@ -964,6 +1004,24 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      _cancel_instance: {
+        Args: {
+          p_instance: string;
+          p_now: string;
+          p_penalties: boolean;
+          p_reason: string;
+        };
+        Returns: Json;
+      };
+      _refund_booking: {
+        Args: {
+          p_booking: string;
+          p_dp: number;
+          p_driver: string;
+          p_fee: number;
+        };
+        Returns: number;
+      };
       anonymise_user: {
         Args: { p_now: string; p_user: string };
         Returns: undefined;
@@ -971,6 +1029,14 @@ export type Database = {
       can_view_trip: {
         Args: { p_trip: string; p_user: string };
         Returns: boolean;
+      };
+      cancel_booking_passenger: {
+        Args: { p_booking: string; p_now: string; p_passenger: string };
+        Returns: Json;
+      };
+      cancel_instance_driver: {
+        Args: { p_driver: string; p_instance: string; p_now: string };
+        Returns: Json;
       };
       chat_flagged_senders: {
         Args: { p_from: string; p_min: number; p_to: string };

@@ -1,11 +1,13 @@
+import Link from 'next/link';
 import { openChatAction } from '@/features/chat/actions';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { messageForCode } from '@/features/cancel/messages';
 import { listConfirmedBookings, listPendingRefunds, type MyBooking } from '@/features/booking/my-bookings';
 
-function List({ items }: { items: MyBooking[] }) {
+function List({ items, cancellable = false }: { items: MyBooking[]; cancellable?: boolean }) {
   if (items.length === 0) return <p className="mt-2 text-gray-600">None.</p>;
   return (
     <ul className="mt-2 space-y-3">
@@ -18,13 +20,25 @@ function List({ items }: { items: MyBooking[] }) {
             <input type="hidden" name="trip" value={b.tripId} />
             <button type="submit" className="mt-1 text-sm underline">Message driver</button>
           </form>
+          {cancellable && (
+            <p className="mt-1 text-sm">
+              <Link href={`/bookings/${b.id}/cancel`} className="underline">Cancel</Link>
+              {items.filter((o) => o.paymentId === b.paymentId).length > 1 && (
+                <>
+                  {' · '}
+                  <Link href={`/bookings/${b.id}/cancel?all=1`} className="underline">Cancel all remaining</Link>
+                </>
+              )}
+            </p>
+          )}
         </li>
       ))}
     </ul>
   );
 }
 
-export default async function BookingsPage() {
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ cancelled?: string; e?: string }> }) {
+  const sp = await searchParams;
   const { userId } = await requireUser();
   const db = createAdminSupabase();
   const { upcoming, past } = await listConfirmedBookings(db, userId);
@@ -32,8 +46,10 @@ export default async function BookingsPage() {
   return (
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-2xl font-semibold">My bookings</h1>
+      {sp.cancelled === '1' && <p role="status" className="mt-2 text-green-700">Booking cancelled. Any refund is on its way.</p>}
+      {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
       <h2 className="mt-4 text-lg font-medium">Upcoming</h2>
-      <List items={upcoming} />
+      <List items={upcoming} cancellable />
       <h2 className="mt-6 text-lg font-medium">Past</h2>
       <List items={past} />
       {(refunds.bookings.length > 0 || refunds.payments.length > 0) && (

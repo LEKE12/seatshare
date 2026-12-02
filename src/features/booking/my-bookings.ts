@@ -12,10 +12,11 @@ export type MyBooking = {
   priceKobo: number;
   status: string;
   tripId: string;
+  paymentId: string;
 };
 
 type Row = {
-  id: string; status: string; pickup_position: number; dropoff_position: number; seat_price_kobo: number; booking_fee_kobo: number;
+  id: string; payment_id: string; status: string; pickup_position: number; dropoff_position: number; seat_price_kobo: number; booking_fee_kobo: number;
   trip_instances: { departure_at: string; trip_id: string; trips: { driver_id: string } };
 };
 
@@ -23,7 +24,7 @@ type Row = {
 export async function listMyBookings(db: SupabaseClient, passengerId: string, statuses: string[]): Promise<MyBooking[]> {
   const { data } = await db
     .from('bookings')
-    .select('id, status, pickup_position, dropoff_position, seat_price_kobo, booking_fee_kobo, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))')
+    .select('id, payment_id, status, pickup_position, dropoff_position, seat_price_kobo, booking_fee_kobo, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))')
     .eq('passenger_id', passengerId)
     .in('status', statuses);
   const rows = (data ?? []) as unknown as Row[];
@@ -55,6 +56,7 @@ export async function listMyBookings(db: SupabaseClient, passengerId: string, st
         priceKobo: Number(r.seat_price_kobo) + Number(r.booking_fee_kobo),
         status: r.status,
         tripId: r.trip_instances.trip_id,
+        paymentId: r.payment_id,
       };
     })
     .sort((x, y) => x.pickupAt.getTime() - y.pickupAt.getTime());

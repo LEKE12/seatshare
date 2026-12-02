@@ -29,6 +29,7 @@ async function hasMoneyRows(db: AnyDb, uid: string): Promise<boolean> {
   if (await exists(db.from('payments').select('id', head).eq('passenger_id', uid))) return true;
   if (await exists(db.from('bookings').select('id', head).eq('passenger_id', uid))) return true;
   if (await exists(db.from('ledger_entries').select('id', head).eq('driver_id', uid))) return true;
+  if (await exists(db.from('driver_strikes').select('id', head).eq('driver_id', uid))) return true;
   const { data: trips, error } = await db.from('trips').select('id').eq('driver_id', uid);
   if (error) throw new Error(`Could not list trips for ${uid}: ${error.message}`);
   const tripIds = (trips ?? []).map((t: { id: string }) => t.id);

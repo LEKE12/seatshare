@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(27);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -48,6 +48,20 @@ select lives_ok($$insert into public.ledger_entries (txn_id, account, payment_id
 select throws_ok($$insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo)
   values (gen_random_uuid(), 'bogus', '00000000-0000-0000-0000-0000000003c1', 1)$$, '23514', null, 'unknown ledger account rejected');
 
+-- Task 3: cancellations.
+select ok(not has_function_privilege('anon', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute'), 'cancel_booking_passenger is service_role only');
+select ok(not has_function_privilege('anon', 'public.cancel_instance_driver(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cancel_instance_driver(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.cancel_instance_driver(uuid, uuid, timestamptz)', 'execute'), 'cancel_instance_driver is service_role only');
+select ok(not has_function_privilege('anon', 'public._cancel_instance(uuid, timestamptz, boolean, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public._cancel_instance(uuid, timestamptz, boolean, text)', 'execute')
+  and has_function_privilege('service_role', 'public._cancel_instance(uuid, timestamptz, boolean, text)', 'execute'), '_cancel_instance is service_role only');
+select ok(not has_function_privilege('anon', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute')
+  and not has_function_privilege('authenticated', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute')
+  and has_function_privilege('service_role', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute'), '_refund_booking is service_role only');
+
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
 select is((select title from public.notifications), 'for a2', 'a user reads only their own notifications and nothing else');
@@ -56,6 +70,9 @@ select throws_ok($$select * from public.fake_outbox$$, '42501', null, 'authentic
 select throws_ok($$update public.policy_settings set strikes_to_pause = 1$$, '42501', null, 'authenticated cannot update policy_settings');
 select throws_ok($$update public.notifications set read_at = now()$$, '42501', null, 'authenticated cannot update notifications');
 select is((select count(*)::int from public.policy_settings), 1, 'authenticated can read policy_settings');
+select is((select count(*)::int from public.driver_strikes), 0, 'authenticated reads only their own strikes');
+select throws_ok($$insert into public.driver_strikes (driver_id, instance_id, tier)
+  values ('00000000-0000-0000-0000-0000000003a2', gen_random_uuid(), 'strike')$$, '42501', null, 'authenticated cannot insert strikes');
 
 reset role;
 set local role anon;
