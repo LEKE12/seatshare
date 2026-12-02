@@ -11,6 +11,7 @@ import {
   openConversation,
   sendMessage,
 } from "@/features/chat/chat";
+import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(
   process.env.SUPABASE_URL!,
@@ -134,9 +135,7 @@ async function open(user: string, tripId: string) {
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await db.from("driver_applications").delete().eq("user_id", id);
-    const { error } = await db.auth.admin.deleteUser(id);
-    if (error) throw new Error(`cleanup failed for ${id}: ${error.message}`);
+    await deleteUserAndData(db, id);
   }
 });
 

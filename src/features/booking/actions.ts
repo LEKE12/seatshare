@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireVerified } from '@/lib/auth/guards';
+import { requireActive } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getPaymentProvider } from './payments/get-provider';
 import { parsePeriod } from './quote';
@@ -11,7 +11,7 @@ import { codeForMessage } from './messages';
 const text = (f: FormData, k: string) => String(f.get(k) ?? '');
 
 export async function startBookingAction(formData: FormData): Promise<void> {
-  const { userId } = await requireVerified();
+  const { userId } = await requireActive();
   const db = createAdminSupabase();
   const input = {
     instanceId: text(formData, 'i'),

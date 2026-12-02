@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { messageForCode } from '@/lib/auth/account-status';
 import { canPostTrips } from '@/features/trips/queries';
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { userId, phone } = await requireUser();
+  const notice = messageForCode((await searchParams).e);
   const db = createAdminSupabase();
   const { data: p } = await db
     .from('profiles').select('first_name, last_name, photo_path, verification_status').eq('id', userId).single();
@@ -17,6 +19,7 @@ export default async function ProfilePage() {
   return (
     <main className="mx-auto w-full max-w-sm p-6">
       <h1 className="text-2xl font-semibold">Your profile</h1>
+      {notice && <p role="alert" className="mt-2 text-red-700">{notice}</p>}
       <p className="mt-2 text-gray-600">Signed in as {phone}</p>
       {verified ? (
         <section className="mt-6">

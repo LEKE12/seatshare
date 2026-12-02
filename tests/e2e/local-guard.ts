@@ -37,7 +37,7 @@ export function localServiceClient() {
   return createClient(url, e.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-/** Deletes the reserved e2e users; foreign keys cascade their trips, bookings, payments, ledger rows and chats. */
+/** Deletes the reserved e2e users; users with money rows are anonymised (phone freed), the rest are deleted with their rows. */
 export async function deleteE2eUsers(): Promise<void> {
   const db = localServiceClient();
   const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });

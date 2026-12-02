@@ -12,6 +12,7 @@ import { lagosDate } from '@/lib/time/lagos';
 import { signWebhook } from '@/features/booking/payments/signature';
 import { POST as webhookPost } from '@/app/api/payments/webhook/route';
 import type { PaymentProvider } from '@/features/booking/payments/provider';
+import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -104,9 +105,7 @@ const sum = (rows: Array<{ debit_kobo: number; credit_kobo: number }>, k: 'debit
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await db.from('driver_applications').delete().eq('user_id', id);
-    const { error } = await db.auth.admin.deleteUser(id);
-    if (error) throw new Error(`cleanup failed for ${id}: ${error.message}`);
+    await deleteUserAndData(db, id);
   }
 });
 

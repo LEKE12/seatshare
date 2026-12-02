@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireUser, requireVerified } from '@/lib/auth/guards';
+import { requireActive, requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getMapsProvider } from '@/features/maps/get-provider';
 import { seatPriceKobo } from '@/features/pricing/pricing';
@@ -34,7 +34,7 @@ export async function previewSeatPriceAction(placeIds: string[], ratePerKmKobo: 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '');
 
 export async function createTripAction(formData: FormData): Promise<void> {
-  const { userId } = await requireVerified();
+  const { userId } = await requireActive();
   const kind = text(formData, 'kind') === 'one_off' ? 'one_off' : 'repeating';
   const input: NewTripInput = {
     kind,

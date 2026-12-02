@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { accountBlockMessage, codeForMessage } from './account-status';
 import { NotAdminError, assertAdmin } from '@/features/admin/review';
 
 export async function requireUser(next?: string): Promise<{ userId: string; phone: string | null }> {
@@ -25,6 +26,15 @@ export async function requireVerified(): Promise<{ userId: string }> {
   if (data?.verification_status !== 'verified') {
     redirect(data?.consent_at ? '/onboarding/verify' : '/onboarding/consent');
   }
+  return { userId };
+}
+
+/** Verified identity and an active account. Paused or removed users are sent to /profile with a fixed message code. */
+export async function requireActive(): Promise<{ userId: string }> {
+  const { userId } = await requireVerified();
+  const { data } = await createAdminSupabase().from('profiles').select('status').eq('id', userId).single();
+  const blocked = accountBlockMessage(data?.status);
+  if (blocked) redirect(`/profile?e=${codeForMessage(blocked)}`);
   return { userId };
 }
 

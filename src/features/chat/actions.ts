@@ -1,14 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireVerified } from "@/lib/auth/guards";
+import { requireActive } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { openConversation, sendMessage } from "./chat";
 import { codeForMessage } from "./messages";
 
 /** Opens (or reuses) the conversation for a trip, then goes to the thread. Used by "Message driver" buttons. */
 export async function openChatAction(formData: FormData): Promise<void> {
-  const { userId } = await requireVerified();
+  const { userId } = await requireActive();
   const r = await openConversation(
     createAdminSupabase(),
     userId,
@@ -22,7 +22,7 @@ export async function sendMessageAction(
   conversationId: string,
   text: string,
 ): Promise<{ ok: true; flagged: boolean } | { ok: false; message: string }> {
-  const { userId } = await requireVerified();
+  const { userId } = await requireActive();
   return sendMessage(
     { db: createAdminSupabase() },
     userId,
