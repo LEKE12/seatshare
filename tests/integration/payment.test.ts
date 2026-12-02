@@ -271,6 +271,8 @@ describe('confirmPayment', () => {
       name: 'fake',
       initializeCharge: async () => { throw new Error('boom'); },
       verifyCharge: async () => ({ status: 'not_found' }),
+      refund: async () => ({ status: 'failed' }),
+      transfer: async () => ({ status: 'failed' }),
     };
     const r = await startBooking({ db, payments: broken, now: () => NOW }, a, { ...req(inst.id), expectedTotalKobo: q.totalKobo });
     expect(r).toEqual({ ok: false, message: 'Something went wrong, please try again.' });

@@ -567,6 +567,69 @@ export type Database = {
         };
         Relationships: [];
       };
+      fake_presets: {
+        Row: {
+          key: string;
+          kind: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          key: string;
+          kind: string;
+        };
+        Update: {
+          key?: string;
+          kind?: string;
+        };
+        Relationships: [];
+      };
+      fake_refunds: {
+        Row: {
+          amount_kobo: number;
+          created_at: string;
+          reference: string;
+          refund_ref: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          created_at?: string;
+          reference: string;
+          refund_ref: string;
+          status: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          created_at?: string;
+          reference?: string;
+          refund_ref?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      fake_transfers: {
+        Row: {
+          amount_kobo: number;
+          created_at: string;
+          status: string;
+          transfer_ref: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          created_at?: string;
+          status: string;
+          transfer_ref: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          created_at?: string;
+          status?: string;
+          transfer_ref?: string;
+        };
+        Relationships: [];
+      };
       instance_locations: {
         Row: {
           accuracy_m: number | null;
@@ -643,6 +706,7 @@ export type Database = {
           driver_id: string | null;
           id: string;
           payment_id: string | null;
+          payout_id: string | null;
           txn_id: string;
         };
         ComputedFields: never;
@@ -655,6 +719,7 @@ export type Database = {
           driver_id?: string | null;
           id?: string;
           payment_id?: string | null;
+          payout_id?: string | null;
           txn_id: string;
         };
         Update: {
@@ -666,6 +731,7 @@ export type Database = {
           driver_id?: string | null;
           id?: string;
           payment_id?: string | null;
+          payout_id?: string | null;
           txn_id?: string;
         };
         Relationships: [
@@ -688,6 +754,13 @@ export type Database = {
             columns: ["payment_id"];
             isOneToOne: false;
             referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_payout_id_fkey";
+            columns: ["payout_id"];
+            isOneToOne: false;
+            referencedRelation: "payouts";
             referencedColumns: ["id"];
           },
         ];
@@ -819,6 +892,48 @@ export type Database = {
           {
             foreignKeyName: "payments_passenger_id_fkey";
             columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payouts: {
+        Row: {
+          amount_kobo: number;
+          completed_at: string | null;
+          created_at: string;
+          driver_id: string;
+          failure_reason: string | null;
+          id: string;
+          status: string;
+          transfer_ref: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          completed_at?: string | null;
+          created_at?: string;
+          driver_id: string;
+          failure_reason?: string | null;
+          id?: string;
+          status: string;
+          transfer_ref: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          driver_id?: string;
+          failure_reason?: string | null;
+          id?: string;
+          status?: string;
+          transfer_ref?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payouts_driver_id_fkey";
+            columns: ["driver_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -1007,6 +1122,45 @@ export type Database = {
           verified_at?: string | null;
         };
         Relationships: [];
+      };
+      refunds: {
+        Row: {
+          amount_kobo: number;
+          created_at: string;
+          id: string;
+          payment_id: string;
+          provider_ref: string | null;
+          refund_ref: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          created_at?: string;
+          id?: string;
+          payment_id: string;
+          provider_ref?: string | null;
+          refund_ref: string;
+          status: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          created_at?: string;
+          id?: string;
+          payment_id?: string;
+          provider_ref?: string | null;
+          refund_ref?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "refunds_payment_id_fkey";
+            columns: ["payment_id"];
+            isOneToOne: false;
+            referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       share_links: {
         Row: {
@@ -1382,16 +1536,35 @@ export type Database = {
         };
         Returns: number;
       };
+      driver_available_balance: { Args: { p_driver: string }; Returns: number };
       driver_is_active: { Args: { p_driver: string }; Returns: boolean };
       drop_off: {
         Args: { p_booking: string; p_driver: string; p_now: string };
         Returns: Json;
       };
+      due_payouts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          balance_kobo: number;
+          driver_id: string;
+        }[];
+      };
+      due_refunds: { Args: { p_now: string }; Returns: string[] };
+      due_releases: { Args: { p_now: string }; Returns: string[] };
       end_instance: {
         Args: { p_driver: string; p_instance: string; p_now: string };
         Returns: Json;
       };
       expire_requests: { Args: { p_now: string }; Returns: number };
+      finish_payout: {
+        Args: {
+          p_now: string;
+          p_ok: boolean;
+          p_payout: string;
+          p_reason: string;
+        };
+        Returns: undefined;
+      };
       instance_detail: {
         Args: {
           p_dropoff_position: number;
@@ -1443,6 +1616,15 @@ export type Database = {
         };
         Returns: string;
       };
+      record_refund: {
+        Args: { p_ok: boolean; p_provider_ref: string; p_refund_ref: string };
+        Returns: undefined;
+      };
+      refund_balance: { Args: { p_payment: string }; Returns: number };
+      release_booking: {
+        Args: { p_booking: string; p_now: string };
+        Returns: number;
+      };
       search_trips: {
         Args: {
           p_from_lat: number;
@@ -1479,6 +1661,19 @@ export type Database = {
       start_instance: {
         Args: { p_driver: string; p_instance: string; p_now: string };
         Returns: undefined;
+      };
+      start_payout: {
+        Args: {
+          p_amount: number;
+          p_driver: string;
+          p_now: string;
+          p_ref: string;
+        };
+        Returns: string;
+      };
+      start_refund: {
+        Args: { p_now: string; p_payment: string; p_refund_ref: string };
+        Returns: number;
       };
       stop_user_trips: {
         Args: { p_now: string; p_user: string };

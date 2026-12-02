@@ -1,5 +1,5 @@
 begin;
-select plan(69);
+select plan(87);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -217,6 +217,67 @@ reset role;
 set local role anon;
 set local request.jwt.claims = '';
 select throws_ok($$select * from public.emergency_alerts$$, '42501', null, 'anon cannot read alerts');
+reset role;
+
+
+-- Task 8: settlement
+select ok(not has_function_privilege('anon', 'public.due_releases(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_releases(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.due_releases(timestamptz)', 'execute'), 'due_releases is service_role only');
+select ok(not has_function_privilege('anon', 'public.release_booking(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.release_booking(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.release_booking(uuid, timestamptz)', 'execute'), 'release_booking is service_role only');
+select ok(not has_function_privilege('anon', 'public.refund_balance(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.refund_balance(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.refund_balance(uuid)', 'execute'), 'refund_balance is service_role only');
+select ok(not has_function_privilege('anon', 'public.due_refunds(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_refunds(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.due_refunds(timestamptz)', 'execute'), 'due_refunds is service_role only');
+select ok(not has_function_privilege('anon', 'public.start_refund(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.start_refund(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.start_refund(uuid, text, timestamptz)', 'execute'), 'start_refund is service_role only');
+select ok(not has_function_privilege('anon', 'public.record_refund(text, boolean, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.record_refund(text, boolean, text)', 'execute')
+  and has_function_privilege('service_role', 'public.record_refund(text, boolean, text)', 'execute'), 'record_refund is service_role only');
+select ok(not has_function_privilege('anon', 'public.driver_available_balance(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.driver_available_balance(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.driver_available_balance(uuid)', 'execute'), 'driver_available_balance is service_role only');
+select ok(not has_function_privilege('anon', 'public.due_payouts()', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_payouts()', 'execute')
+  and has_function_privilege('service_role', 'public.due_payouts()', 'execute'), 'due_payouts is service_role only');
+select ok(not has_function_privilege('anon', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute'), 'start_payout is service_role only');
+select ok(not has_function_privilege('anon', 'public.finish_payout(uuid, boolean, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.finish_payout(uuid, boolean, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.finish_payout(uuid, boolean, text, timestamptz)', 'execute'), 'finish_payout is service_role only');
+
+select throws_ok($$insert into public.ledger_entries (txn_id, account, debit_kobo)
+  values ('00000000-0000-0000-0000-0000000003d9', 'paystack_cash', 100)$$, '23514', null,
+  'paystack_cash needs a payment or a payout');
+
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000003a3', '2348000003003', 'authenticated', 'authenticated');
+insert into public.payouts (driver_id, amount_kobo, transfer_ref, status) values
+  ('00000000-0000-0000-0000-0000000003a1', 150000, 'tr_pgtap_a1', 'paid'),
+  ('00000000-0000-0000-0000-0000000003a3', 250000, 'tr_pgtap_a3', 'failed');
+insert into public.refunds (payment_id, amount_kobo, refund_ref, status) values
+  ('00000000-0000-0000-0000-0000000003c1', 100, 'rf_pgtap_1', 'pending');
+select throws_ok($$insert into public.refunds (payment_id, amount_kobo, refund_ref, status)
+  values ('00000000-0000-0000-0000-0000000003c1', 100, 'rf_pgtap_2', 'weird')$$, '23514', null, 'refund status is checked');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
+select is((select count(*)::int from public.payouts where transfer_ref like 'tr_pgtap_%'), 1, 'a driver reads only their own payouts');
+select is((select count(*)::int from public.payouts where driver_id = '00000000-0000-0000-0000-0000000003a3'), 0, 'not another driver''s');
+select throws_ok($$update public.payouts set amount_kobo = 1$$, '42501', null, 'authenticated cannot write payouts');
+select throws_ok($$select * from public.refunds$$, '42501', null, 'authenticated cannot read refunds');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
+select is((select count(*)::int from public.payouts where transfer_ref like 'tr_pgtap_%'), 2, 'an admin reads all payouts');
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select is((select count(*)::int from public.payouts), 0, 'anon reads no payouts');
 reset role;
 
 select * from finish();

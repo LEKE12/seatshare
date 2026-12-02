@@ -21,3 +21,8 @@ export function messageForCode(code: string | undefined): string | undefined {
   const m = /^e(\d{1,2})$/.exec(code ?? '');
   return m ? MESSAGES[Number(m[1])] : undefined;
 }
+
+/** Paused users may still answer "Did you ride?" about a trip they took; removed, unknown or missing status never can (fail closed). */
+export function mayAnswerRideCheck(status: AccountStatus | null | undefined): boolean {
+  return status === 'active' || status === 'paused';
+}

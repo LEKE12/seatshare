@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
-import { accountBlockMessage, codeForMessage } from './account-status';
+import { accountBlockMessage, codeForMessage, mayAnswerRideCheck } from './account-status';
 import { NotAdminError, assertAdmin } from '@/features/admin/review';
 
 export async function requireUser(next?: string): Promise<{ userId: string; phone: string | null }> {
@@ -37,6 +37,16 @@ export async function requireActive(): Promise<{ userId: string }> {
   if (error || !data) redirect(`/login?next=${encodeURIComponent('/profile')}`);
   const blocked = accountBlockMessage(data.status);
   if (blocked) redirect(`/profile?e=${codeForMessage(blocked)}`);
+  return { userId };
+}
+
+/** Verified identity and an account that is active or paused (not removed). For answering about a ride already taken. */
+export async function requireActiveOrPaused(): Promise<{ userId: string }> {
+  const { userId } = await requireVerified();
+  const { data, error } = await createAdminSupabase().from('profiles').select('status').eq('id', userId).single();
+  // Fail closed: an unreadable or missing profile never counts.
+  if (error || !data) redirect(`/login?next=${encodeURIComponent('/profile')}`);
+  if (!mayAnswerRideCheck(data.status)) redirect(`/profile?e=${codeForMessage(accountBlockMessage(data.status) ?? '')}`);
   return { userId };
 }
 

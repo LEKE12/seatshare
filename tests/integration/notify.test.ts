@@ -278,6 +278,9 @@ describe("runJobs", () => {
       "driver-no-shows",
       "auto-end",
       "unconfirmed",
+      "release",
+      "refunds",
+      "payouts",
     ]);
     expect(await runJobs(deps, NOW, [])).toEqual({});
   });

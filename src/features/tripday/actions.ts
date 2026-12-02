@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireActive } from "@/lib/auth/guards";
+import { requireActive, requireActiveOrPaused } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getNotifier } from "@/features/notify/get-notifier";
 import { codeForMessage } from "@/features/chat/messages";
@@ -84,7 +84,7 @@ export async function answerUnconfirmedAction(
   bookingId: string,
   rode: boolean,
 ): Promise<{ ok: boolean }> {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   return answerUnconfirmed({ db: createAdminSupabase() }, userId, bookingId, rode);
 }
 
