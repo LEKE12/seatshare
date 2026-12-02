@@ -161,7 +161,7 @@ language sql stable security definer set search_path = '' as $$
     and dp.status = 'active'
     and i.departure_at + make_interval(mins => pu.minutes_from_start) between p_window_start and p_window_end
     and i.seats_offered - live.n > 0
-    and i.departure_at + make_interval(mins => pu.minutes_from_start) >= p_now
+    and i.departure_at > p_now
     and t.driver_id is distinct from p_viewer
     and (not t.women_only or coalesce(p_viewer_is_verified_female, false))
     and (not coalesce(p_women_drivers_only, false) or dp.gender = 'female')
@@ -206,7 +206,7 @@ language sql stable security definer set search_path = '' as $$
     and t.status = 'active'
     and dp.status = 'active'
     and i.seats_offered > 0
-    and i.departure_at + make_interval(mins => pu.minutes_from_start) >= p_now
+    and i.departure_at > p_now
     and t.driver_id is distinct from p_viewer
     and (not t.women_only or coalesce(p_viewer_is_verified_female, false));
 $$;

@@ -147,17 +147,42 @@ describe('day booking', () => {
     expect(await quoteBooking(deps, p, req('00000000-0000-0000-0000-000000000000'))).toEqual({ ok: false, message: "This ride isn't available." });
   });
 
-  it('refuses a ride that has already left', async () => {
+  it('does not offer a ride once it has departed, and the hold function still guards the race', async () => {
     const driver = await makeUser({ driver: true });
     const [inst] = await instances(await post(driver));
     const p = await makeUser();
-    // departed at 05:45Z; pickup at Yaba (position 1) is still later, so the quote passes but the hold refuses
     const late = new Date(new Date(inst.departure_at).getTime() + MIN);
-    expect(await book(p, inst.id, 'day', late, 1)).toEqual({ ok: false, message: 'This ride has already left.' });
-    // pickup itself passed: no longer listed or bookable
-    const later = new Date(new Date(inst.departure_at).getTime() + 3 * 60 * MIN);
-    expect(await book(p, inst.id, 'day', later, 0)).toEqual({ ok: false, message: "This ride isn't available." });
+    // after departure the ride is not listed or bookable, even from a later stop
+    for (const pos of [0, 1]) expect(await book(p, inst.id, 'day', late, pos)).toEqual({ ok: false, message: "This ride isn't available." });
+    const r = await searchTrips({ db, maps, now: () => late }, null, { fromPlaceId: 'gbagada-2', toPlaceId: 'marina', date: '2026-12-03' });
+    expect(r).toEqual({ ok: true, results: [] });
+    // race path: a quote taken before departure, then the hold is requested after it
+    const q = await quote(p, inst.id);
+    const { error } = await db.rpc('create_booking_hold', {
+      p_reference: 'ss_departedrace000000000', p_passenger: p, p_provider: 'fake', p_now: late.toISOString(), p_hold_minutes: 15,
+      p_items: [{ instance_id: inst.id, pickup_position: 0, dropoff_position: 2, segment_m: q.segmentM,
+        seat_price_kobo: q.lines[0].seatPriceKobo, booking_fee_kobo: 10000 }],
+    });
+    expect(error?.message).toBe('DEPARTED');
     expect(await bookings(inst.id)).toHaveLength(0);
+  });
+
+  it('lets a passenger re-book after their own hold lapsed, leaving others untouched', async () => {
+    const driver = await makeUser({ driver: true });
+    const [inst] = await instances(await post(driver));
+    const a = await makeUser();
+    const other = await makeUser();
+    expect((await book(a, inst.id)).ok).toBe(true);
+    expect((await book(other, inst.id)).ok).toBe(true);
+    const later = new Date(NOW.getTime() + 16 * MIN);
+    const again = await book(a, inst.id, 'day', later);
+    expect(again.ok).toBe(true);
+    const mine = (await bookings(inst.id)).filter((x) => x.passenger_id === a).sort((x, y) => x.hold_expires_at.localeCompare(y.hold_expires_at));
+    expect(mine.map((x) => x.status)).toEqual(['expired', 'pending_payment']);
+    expect(new Date(mine[1].hold_expires_at).getTime()).toBe(later.getTime() + 15 * MIN);
+    const theirs = (await bookings(inst.id)).filter((x) => x.passenger_id === other);
+    expect(theirs.map((x) => x.status)).toEqual(['pending_payment']);
+    expect(new Date(theirs[0].hold_expires_at).getTime()).toBe(NOW.getTime() + 15 * MIN);
   });
 
   it('lets another passenger take the seat once a hold has expired', async () => {

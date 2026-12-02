@@ -72,7 +72,7 @@ export async function quoteBooking(
   for (const c of candidates ?? []) {
     const departureAt = new Date(c.departure_at);
     const pickupAt = new Date(departureAt.getTime() + pickupOffsetMs);
-    if (pickupAt < now) continue; // already past its pickup time: not bookable
+    if (departureAt <= now) continue; // bookable only before the trip departs
     if (mine.has(c.id)) skipped.push({ departureAt, reason: 'already_booked' });
     else if ((taken.get(c.id) ?? 0) >= c.seats_offered) skipped.push({ departureAt, reason: 'full' });
     else {
