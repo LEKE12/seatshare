@@ -19,7 +19,16 @@ export type VerifyPersonOutcome =
 
 type Db = SupabaseClient<Database>;
 
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+type Sniffed = { contentType: string; ext: string };
+
+// The declared content type comes from the client, so decide from the actual bytes.
+function sniffImage(b: Uint8Array): Sniffed | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x);
+  if (at(0, 0xff, 0xd8, 0xff)) return { contentType: 'image/jpeg', ext: 'jpg' };
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return { contentType: 'image/png', ext: 'png' };
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return { contentType: 'image/webp', ext: 'webp' };
+  return null;
+}
 
 export async function recordConsent(db: Db, userId: string): Promise<void> {
   const { error } = await db
@@ -51,17 +60,19 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export async function verifyPerson(
   deps: { db: Db; provider: IdentityProvider; ninSecret: string; now?: () => Date },
-  input: { userId: string; nin: string; selfie: Uint8Array; selfieContentType: string },
+  input: { userId: string; nin: string; selfie: Uint8Array; selfieContentType?: string },
 ): Promise<VerifyPersonOutcome> {
   const { db, provider, ninSecret } = deps;
   const now = (deps.now ?? (() => new Date()))();
-  const { userId, nin, selfie, selfieContentType } = input;
+  const { userId, nin, selfie } = input; // declared selfieContentType is ignored (untrusted)
 
   const log = async (result: 'passed' | 'failed' | 'error', reason?: string) => {
-    await db.from('verification_attempts').insert({
+    const { error } = await db.from('verification_attempts').insert({
       user_id: userId, kind: 'nin_selfie', provider: provider.name, result, reason: reason ?? null,
       created_at: now.toISOString(),
     });
+    // Never lose an attempt silently: the 24h cap depends on these rows.
+    if (error) throw new Error(`Could not log verification attempt: ${error.message}`);
   };
 
   const { data: profile, error: profileErr } = await db
@@ -83,8 +94,8 @@ export async function verifyPerson(
 
   if (!isValidNin(nin)) return { status: 'retry', message: 'NIN must be 11 digits.' };
 
-  const ext = EXT[selfieContentType];
-  if (!ext || selfie.byteLength < MIN_SELFIE_BYTES || selfie.byteLength > MAX_SELFIE_BYTES) {
+  const sniffed = sniffImage(selfie);
+  if (!sniffed || selfie.byteLength < MIN_SELFIE_BYTES || selfie.byteLength > MAX_SELFIE_BYTES) {
     return { status: 'retry', message: 'Please take a clear selfie.' };
   }
 
@@ -122,9 +133,9 @@ export async function verifyPerson(
     return { status: 'rejected', message: 'You must be 18 or older to use SeatShare.' };
   }
 
-  const photoPath = `${userId}/profile.${ext}`;
+  const photoPath = `${userId}/profile.${sniffed.ext}`;
   const { error: uploadErr } = await db.storage
-    .from('avatars').upload(photoPath, selfie, { contentType: selfieContentType, upsert: true });
+    .from('avatars').upload(photoPath, selfie, { contentType: sniffed.contentType, upsert: true });
   if (uploadErr) {
     await log('error', 'upload_failed');
     return { status: 'retry', message: 'Something went wrong, please try again.' };
@@ -142,6 +153,8 @@ export async function verifyPerson(
     verified_at: now.toISOString(),
   }).eq('id', userId);
   if (updateErr) {
+    // Don't retain biometric data for a user who didn't get verified.
+    await db.storage.from('avatars').remove([photoPath]);
     if (updateErr.code === '23505') {
       await log('failed', 'duplicate_nin');
       return duplicate;

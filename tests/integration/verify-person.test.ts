@@ -1,7 +1,9 @@
+import { randomInt } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { FakeIdentityProvider } from '@/features/identity/fake-provider';
+import { hashNin } from '@/features/identity/nin';
 import { recordConsent, verifyPerson } from '@/features/identity/verify-person';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -10,11 +12,11 @@ const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABAS
 const provider = new FakeIdentityProvider();
 const SECRET = 'test-secret-test-secret-1234';
 const selfie = new Uint8Array(20_000).fill(7);
+selfie.set([0xff, 0xd8, 0xff, 0xe0]);
 const created: string[] = [];
-let phoneCounter = 0;
 
 async function makeUser(): Promise<string> {
-  const phone = `2347000000${String(10 + phoneCounter++ + (Date.now() % 80)).padStart(2, '0')}`;
+  const phone = `2347${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
   const { data, error } = await db.auth.admin.createUser({ phone, phone_confirm: true });
   if (error || !data.user) throw error ?? new Error('no user');
   created.push(data.user.id);
@@ -40,7 +42,7 @@ describe('verifyPerson', () => {
   });
   afterEach(async () => {
     for (const id of created.splice(0)) {
-      await db.storage.from('avatars').remove([`${id}/profile.jpg`]);
+      await db.storage.from('avatars').remove([`${id}/profile.jpg`, `${id}/profile.png`]);
       await db.from('verification_attempts').delete().eq('user_id', id);
       await db.auth.admin.deleteUser(id);
     }
@@ -119,5 +121,39 @@ describe('verifyPerson', () => {
     expect(await run(u1, '12345678901', { selfie: new Uint8Array(100) })).toEqual({ status: 'retry', message: 'Please take a clear selfie.' });
     expect(await run(u1, '123')).toEqual({ status: 'retry', message: 'NIN must be 11 digits.' });
     expect(await attempts(u1)).toHaveLength(0);
+  });
+
+  it('ignores the declared content type: non-image bytes are rejected without provider call or upload', async () => {
+    await recordConsent(db, u1);
+    let called = false;
+    const spy = { ...provider, name: 'fake', verifyDriversLicence: provider.verifyDriversLicence.bind(provider),
+      verifyNinWithSelfie: async () => { called = true; return provider.verifyNinWithSelfie({ nin: '12345678901', selfie }); } };
+    const out = await verifyPerson(
+      { db, provider: spy, ninSecret: SECRET },
+      { userId: u1, nin: '12345678901', selfie: new Uint8Array(20_000).fill(65), selfieContentType: 'image/jpeg' },
+    );
+    expect(out).toEqual({ status: 'retry', message: 'Please take a clear selfie.' });
+    expect(called).toBe(false);
+    expect(await attempts(u1)).toHaveLength(0);
+    const { data: files } = await db.storage.from('avatars').list(u1);
+    expect(files ?? []).toHaveLength(0);
+  });
+
+  it('removes the uploaded selfie when the save loses a duplicate-NIN race', async () => {
+    const u2 = await makeUser();
+    await recordConsent(db, u1);
+    const racing = { ...provider, name: 'fake', verifyDriversLicence: provider.verifyDriversLicence.bind(provider),
+      verifyNinWithSelfie: async (i: { nin: string; selfie: Uint8Array }) => {
+        // another account claims this NIN after the duplicate pre-check, before the save
+        await db.from('profiles').update({ nin_hash: hashNin(i.nin, SECRET) }).eq('id', u2);
+        return provider.verifyNinWithSelfie(i);
+      } };
+    const out = await verifyPerson({ db, provider: racing, ninSecret: SECRET }, { userId: u1, nin: '12345678901', selfie });
+    expect(out).toEqual({ status: 'rejected', message: 'This NIN is already linked to another account.' });
+    expect((await attempts(u1, 'failed'))[0].reason).toBe('duplicate_nin');
+    const { data: files } = await db.storage.from('avatars').list(u1);
+    expect(files ?? []).toHaveLength(0);
+    const { data: p } = await db.from('profiles').select('verification_status').eq('id', u1).single();
+    expect(p!.verification_status).toBe('unverified');
   });
 });

@@ -316,7 +316,8 @@
       "test_otp": {
         "2348000000001": "123456",
         "2348000000002": "123456",
-        "2348000000003": "123456"
+        "2348000000003": "123456",
+        "2348000000004": "123456"
       },
 
       // Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
