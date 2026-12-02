@@ -30,12 +30,22 @@ Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accep
 | `pnpm admin:grant <phone>` | Make an existing user an admin (e.g. `pnpm admin:grant 08000000003`); prints the target Supabase URL |
 | `pnpm user:delete <phone…>` | Delete users: their stored files, then the auth user (rows cascade); prints the target Supabase URL |
 | `pnpm trips:generate` | Create upcoming trip instances (next 14 days) for repeating trips; safe to re-run |
+| `pnpm jobs:run` | Run the trip-day jobs once at the current time: expire requests, reminders, driver no-shows, auto-end, unconfirmed rides, release of earnings, refunds and payouts. Safe to re-run; each release, refund and payout is posted once |
 | `pnpm test:e2e` | Playwright (uses preinstalled Chromium at `/opt/pw-browsers/chromium` if present) |
 | `pnpm db:reset` | Re-apply migrations and seed |
 | `pnpm db:test` | pgTAP tests (`supabase test db`) |
 | `pnpm build` | Production build |
 
 Payments use a fake checkout in development (`PAYMENT_PROVIDER=fake`): after "Pay" you land on `/dev/pay/<reference>`; "Pay (test)" posts a signed webhook to `APP_URL` (must match the app's URL, default `http://localhost:3000`).
+
+## Trying trip day locally
+
+- **Admin:** sign up the user in the app, then `pnpm admin:grant <phone>` (e.g. `08000000004`). Admins see `/admin/alerts` (emergency alerts) next to the Phase 1 and 2 admin pages. The e2e seeds `08000000004` as an active admin directly.
+- **Start window:** a driver can start a trip only within 30 minutes of departure (`start_window_minutes`), so post a one-off trip departing 10 to 20 minutes from now. The passenger's boarding code appears shortly before then.
+- **Payments:** book as usual; the fake checkout at `/dev/pay/<reference>` ("Pay (test)") confirms the booking.
+- **Geolocation on a desktop browser:** the run screen and emergency button need location. Allow it in the browser prompt, and fake the position in Chrome DevTools: More tools, Sensors, Location, then pick "Other..." and enter a stop's coordinates (see `src/features/maps/places.ts`; check-in needs you within 200 m of the stop). Change the location to move the trip along.
+- **Sharing:** "Share live trip" on `/rides/<bookingId>` gives a `/share/<token>` link that works logged out and refreshes about every 15 seconds.
+- **Settlement:** earnings are released 2 hours after the trip ends and paid out once they reach `payout_min_kobo` (₦1,000). Run `pnpm jobs:run` after that time (or call `runJobs` with a later `now`, as `tests/e2e/phase3.spec.ts` does), then look at `/drive/earnings`. A driver needs a verified bank account on their approved application to be paid.
 
 Environment variables are listed in `.env.example`. Never commit `.env.local` or `.env.test`.
 

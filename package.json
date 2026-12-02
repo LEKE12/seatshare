@@ -19,7 +19,7 @@
     "admin:grant": "tsx scripts/grant-admin.ts",
     "user:delete": "tsx scripts/delete-user.ts",
     "trips:generate": "tsx scripts/generate-instances.ts",
-    "jobs:run": "tsx scripts/run-jobs.ts"
+    "jobs:run": "tsx --conditions react-server scripts/run-jobs.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
