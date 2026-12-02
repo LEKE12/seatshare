@@ -8,6 +8,7 @@ import { FakePaymentProvider } from '@/features/booking/payments/fake-provider';
 import { quoteBooking } from '@/features/booking/quote';
 import { startBooking } from '@/features/booking/start-booking';
 import { confirmPayment } from '@/features/booking/confirm-payment';
+import { listMyBookings } from '@/features/booking/my-bookings';
 import { searchTrips } from '@/features/search/search';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
@@ -33,6 +34,7 @@ async function makeUser(opts: { driver?: boolean } = {}): Promise<{ id: string; 
     await db.from('driver_applications').insert({
       user_id: data.user.id, status: 'approved', plate: `T${randomInt(100000, 999999)}XY`,
       make: 'Toyota', model: 'Corolla', colour: 'silver', seats: 4,
+      licence_number: 'LIC123', bank_code: '058', bank_account_number: '0123456789', bank_account_name: 'Tunde Bakare',
     }).throwOnError();
   }
   return { id: data.user.id, phone };
@@ -64,7 +66,7 @@ async function paidBooking() {
 afterEach(async () => {
   for (const id of created.splice(0)) {
     if ((await db.auth.admin.getUserById(id)).data.user?.banned_until) continue; // already anonymised by the test
-    if ((await db.from('profiles').select('id').eq('id', id)).data?.length) await deleteUserAndData(db, id);
+    if ((await db.from('profiles').select('id').eq('id', id)).data?.length) await deleteUserAndData(db, id, () => NOW);
   }
 });
 
@@ -72,7 +74,7 @@ describe('money protection', () => {
   it('anonymises a passenger with a paid booking, keeps money rows, frees the phone', async () => {
     const { passenger, reference } = await paidBooking();
     const { data: pay } = await db.from('payments').select('id').eq('reference', reference).single();
-    const res = await deleteUserAndData(db, passenger.id);
+    const res = await deleteUserAndData(db, passenger.id, () => NOW);
     expect(res.mode).toBe('anonymised');
     expect((await db.from('payments').select('id').eq('passenger_id', passenger.id)).data).toHaveLength(1);
     expect((await db.from('bookings').select('id').eq('passenger_id', passenger.id)).data).toHaveLength(1);
@@ -92,9 +94,24 @@ describe('money protection', () => {
   });
 
   it('anonymises a driver with a booked trip: trip stopped, not searchable', async () => {
-    const { driver, tripId } = await paidBooking();
-    const res = await deleteUserAndData(db, driver.id);
+    const { driver, passenger, tripId } = await paidBooking();
+    await db.from('profiles').update({ is_admin: true }).eq('id', driver.id).throwOnError();
+    const { data: app0 } = await db.from('driver_applications').select('id').eq('user_id', driver.id).single();
+    await db.from('driver_documents').insert({ application_id: app0!.id, kind: 'vehicle_front', storage_path: `${driver.id}/x.jpg` }).throwOnError();
+    const res = await deleteUserAndData(db, driver.id, () => NOW);
     expect(res.mode).toBe('anonymised');
+    const { data: prof } = await db.from('profiles').select('is_admin, status').eq('id', driver.id).single();
+    expect(prof).toEqual({ is_admin: false, status: 'removed' });
+    const { data: app } = await db.from('driver_applications')
+      .select('plate, licence_number, make, model, colour, bank_code, bank_account_number, bank_account_name').eq('user_id', driver.id).single();
+    expect(app).toEqual({
+      plate: `REMOVED-${driver.id.slice(0, 8)}`, licence_number: null, make: 'Toyota', model: 'Corolla', colour: 'silver',
+      bank_code: '058', bank_account_number: '0123456789', bank_account_name: 'Tunde Bakare',
+    });
+    expect((await db.from('driver_documents').select('id').eq('application_id', app0!.id)).data).toHaveLength(0);
+    const mine = await listMyBookings(db, passenger.id, ['confirmed']);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].car).toBe('silver Toyota Corolla');
     const { data: t } = await db.from('trips').select('status').eq('id', tripId).single();
     expect(t!.status).toBe('stopped');
     const found = await searchTrips({ db, maps, now: () => NOW }, null, { fromPlaceId: 'gbagada-2', toPlaceId: 'marina', date: '2026-12-03' });
@@ -105,7 +122,7 @@ describe('money protection', () => {
     const driver = await makeUser({ driver: true });
     const r = await postTrip({ db, maps, now: () => NOW }, driver.id, oneOff);
     if (!r.ok) throw new Error(r.message);
-    const { data: n, error } = await db.rpc('stop_user_trips', { p_user: driver.id });
+    const { data: n, error } = await db.rpc('stop_user_trips', { p_user: driver.id, p_now: NOW.toISOString() });
     expect(error).toBeNull();
     expect(n).toBe(1);
     const { data: insts } = await db.from('trip_instances').select('status').eq('trip_id', r.tripId);
@@ -114,7 +131,7 @@ describe('money protection', () => {
 
   it('deletes a user with no money rows outright', async () => {
     const u = await makeUser();
-    const res = await deleteUserAndData(db, u.id);
+    const res = await deleteUserAndData(db, u.id, () => NOW);
     expect(res.mode).toBe('deleted');
     expect((await db.from('profiles').select('id').eq('id', u.id)).data).toHaveLength(0);
   });

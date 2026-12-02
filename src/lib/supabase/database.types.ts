@@ -767,7 +767,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      anonymise_user: { Args: { p_user: string }; Returns: undefined };
+      anonymise_user: {
+        Args: { p_now: string; p_user: string };
+        Returns: undefined;
+      };
       can_view_trip: {
         Args: { p_trip: string; p_user: string };
         Returns: boolean;
@@ -876,7 +879,10 @@ export type Database = {
           women_only: boolean;
         }[];
       };
-      stop_user_trips: { Args: { p_user: string }; Returns: number };
+      stop_user_trips: {
+        Args: { p_now: string; p_user: string };
+        Returns: number;
+      };
     };
     Enums: {
       account_status: "active" | "paused" | "removed";

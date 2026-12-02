@@ -6,7 +6,8 @@ describe('accountBlockMessage', () => {
     expect(accountBlockMessage('active')).toBeNull();
     expect(accountBlockMessage('paused')).toBe('Your account is paused. Contact support.');
     expect(accountBlockMessage('removed')).toBe('Your account is paused. Contact support.');
-    expect(accountBlockMessage(null)).toBeNull();
+    expect(accountBlockMessage(null)).toBe(PAUSED_MESSAGE); // fails closed
+    expect(accountBlockMessage(undefined)).toBe(PAUSED_MESSAGE);
   });
   it('round-trips through a fixed code and never renders arbitrary text', () => {
     expect(messageForCode(codeForMessage(PAUSED_MESSAGE))).toBe(PAUSED_MESSAGE);

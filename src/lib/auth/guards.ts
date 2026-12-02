@@ -32,8 +32,10 @@ export async function requireVerified(): Promise<{ userId: string }> {
 /** Verified identity and an active account. Paused or removed users are sent to /profile with a fixed message code. */
 export async function requireActive(): Promise<{ userId: string }> {
   const { userId } = await requireVerified();
-  const { data } = await createAdminSupabase().from('profiles').select('status').eq('id', userId).single();
-  const blocked = accountBlockMessage(data?.status);
+  const { data, error } = await createAdminSupabase().from('profiles').select('status').eq('id', userId).single();
+  // Fail closed: an unreadable or missing profile never counts as active.
+  if (error || !data) redirect(`/login?next=${encodeURIComponent('/profile')}`);
+  const blocked = accountBlockMessage(data.status);
   if (blocked) redirect(`/profile?e=${codeForMessage(blocked)}`);
   return { userId };
 }

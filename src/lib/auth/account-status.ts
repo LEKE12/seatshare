@@ -6,9 +6,9 @@ export const PAUSED_MESSAGE = 'Your account is paused. Contact support.';
 // Outcome messages travel in the URL as short codes only; text from the URL is never rendered.
 const MESSAGES = [PAUSED_MESSAGE] as const;
 
-/** null when the account may act; otherwise the message to show. */
+/** null only for an active account; paused, removed, unknown or missing status all block (fail closed). */
 export function accountBlockMessage(status: AccountStatus | null | undefined): string | null {
-  return status === 'paused' || status === 'removed' ? PAUSED_MESSAGE : null;
+  return status === 'active' ? null : PAUSED_MESSAGE;
 }
 
 export function codeForMessage(message: string): string {

@@ -44,10 +44,10 @@ async function hasMoneyRows(db: AnyDb, uid: string): Promise<boolean> {
  * A user with payments, ledger rows or bookings on their trips is anonymised instead, so the ledger survives:
  * the auth user is kept, detached from its phone and banned. Throws on any failure.
  */
-export async function deleteUserAndData(db: AnyDb, uid: string): Promise<{ files: number; mode: 'deleted' | 'anonymised' }> {
+export async function deleteUserAndData(db: AnyDb, uid: string, now: () => Date = () => new Date()): Promise<{ files: number; mode: 'deleted' | 'anonymised' }> {
   const files = (await removeFolder(db, 'avatars', uid)) + (await removeFolder(db, 'driver-docs', uid));
   if (await hasMoneyRows(db, uid)) {
-    const { error } = await db.rpc('anonymise_user', { p_user: uid });
+    const { error } = await db.rpc('anonymise_user', { p_user: uid, p_now: now().toISOString() });
     if (error) throw new Error(`Could not anonymise user ${uid}: ${error.message}`);
     const { error: authErr } = await db.auth.admin.updateUserById(uid, {
       phone: placeholderPhone(uid),
