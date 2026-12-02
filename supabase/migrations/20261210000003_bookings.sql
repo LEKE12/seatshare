@@ -258,12 +258,29 @@ declare
 begin
   select * into v_pay from public.payments where reference = p_reference for update;
   if not found then raise exception 'NOT_FOUND'; end if;
+  -- Captured money must always be in the ledger: a payment that failed earlier but is now reported paid
+  -- (e.g. the charge start timed out) is recorded once as refundable; failure_reason marks it as posted.
+  if v_pay.status = 'failed' and v_pay.failure_reason is distinct from 'amount_mismatch'
+     and v_pay.failure_reason is distinct from 'paid_after_failure' and p_paid_amount_kobo > 0 then
+    update public.payments set failure_reason = 'paid_after_failure', paid_at = p_now where id = v_pay.id;
+    insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo) values (v_txn, 'paystack_cash', v_pay.id, p_paid_amount_kobo);
+    insert into public.ledger_entries (txn_id, account, payment_id, credit_kobo) values (v_txn, 'refund_payable', v_pay.id, p_paid_amount_kobo);
+    select coalesce(sum(debit_kobo), 0), coalesce(sum(credit_kobo), 0) into v_debits, v_credits from public.ledger_entries where txn_id = v_txn;
+    if v_debits <> v_credits then raise exception 'LEDGER_UNBALANCED'; end if;
+    return 'refund_due';
+  end if;
   if v_pay.status <> 'initialized' then return 'already_processed'; end if;
 
   if p_paid_amount_kobo is distinct from v_pay.amount_kobo then
-    update public.payments set status = 'failed', failure_reason = 'amount_mismatch' where id = v_pay.id;
+    update public.payments set status = 'failed', failure_reason = 'amount_mismatch', paid_at = p_now where id = v_pay.id;
     update public.bookings set status = 'payment_failed'
       where payment_id = v_pay.id and status in ('pending_payment', 'expired');
+    if p_paid_amount_kobo > 0 then
+      insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo) values (v_txn, 'paystack_cash', v_pay.id, p_paid_amount_kobo);
+      insert into public.ledger_entries (txn_id, account, payment_id, credit_kobo) values (v_txn, 'refund_payable', v_pay.id, p_paid_amount_kobo);
+      select coalesce(sum(debit_kobo), 0), coalesce(sum(credit_kobo), 0) into v_debits, v_credits from public.ledger_entries where txn_id = v_txn;
+      if v_debits <> v_credits then raise exception 'LEDGER_UNBALANCED'; end if;
+    end if;
     return 'failed';
   end if;
 

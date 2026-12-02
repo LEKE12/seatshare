@@ -8,6 +8,7 @@ import { FakePaymentProvider } from '@/features/booking/payments/fake-provider';
 import { quoteBooking, type BookingPeriod } from '@/features/booking/quote';
 import { startBooking } from '@/features/booking/start-booking';
 import { confirmPayment } from '@/features/booking/confirm-payment';
+import { lagosDate } from '@/lib/time/lagos';
 import { signWebhook } from '@/features/booking/payments/signature';
 import { POST as webhookPost } from '@/app/api/payments/webhook/route';
 import type { PaymentProvider } from '@/features/booking/payments/provider';
@@ -48,8 +49,8 @@ const oneOff: NewTripInput = {
   seatsOffered: 3, ratePerKmKobo: 4000, womenOnly: false, noSmoking: true, hasAc: true, quietRide: false,
 };
 
-async function post(driver: string, input: NewTripInput = oneOff): Promise<string> {
-  const r = await postTrip({ db, maps, now: () => NOW }, driver, input);
+async function post(driver: string, input: NewTripInput = oneOff, now: Date = NOW): Promise<string> {
+  const r = await postTrip({ db, maps, now: () => now }, driver, input);
   if (!r.ok) throw new Error(r.message);
   return r.tripId;
 }
@@ -81,9 +82,9 @@ async function charge(reference: string, status: 'success' | 'failed', amount?: 
   const { error } = await db.from('fake_payment_charges').insert({ reference, status, amount_kobo: amount ?? pay!.amount_kobo });
   if (error) throw error;
 }
-async function setup(tripInput: NewTripInput = oneOff) {
+async function setup(tripInput: NewTripInput = oneOff, now: Date = NOW) {
   const driver = await makeUser({ driver: true });
-  const [inst] = await instances(await post(driver, tripInput));
+  const [inst] = await instances(await post(driver, tripInput, now));
   return { driver, inst };
 }
 async function holdRef(p: string, instanceId: string, now = NOW): Promise<string> {
@@ -214,7 +215,30 @@ describe('confirmPayment', () => {
     const pay = await payment(ref);
     expect(pay).toMatchObject({ status: 'failed', failure_reason: 'amount_mismatch' });
     expect((await bookings(inst.id))[0].status).toBe('payment_failed');
-    expect(await ledger(pay.id)).toHaveLength(0);
+    const led = await ledger(pay.id);
+    expect(led).toHaveLength(2);
+    expect(led.find((r) => r.account === 'paystack_cash')).toMatchObject({ debit_kobo: 100, booking_id: null });
+    expect(led.find((r) => r.account === 'refund_payable')).toMatchObject({ credit_kobo: 100, booking_id: null });
+    expect(await confirmAt(ref, NOW)).toEqual({ status: 'already_processed' });
+    expect(await ledger(pay.id)).toHaveLength(2);
+  });
+
+  it('a payment failed earlier and then reported paid is recorded once as refundable', async () => {
+    const { inst } = await setup();
+    const p = await makeUser();
+    const ref = await holdRef(p, inst.id);
+    const { error } = await db.rpc('mark_payment_failed', { p_reference: ref });
+    expect(error).toBeNull();
+    await charge(ref, 'success');
+    expect(await confirmAt(ref, NOW)).toEqual({ status: 'refund_due' });
+    expect(await confirmAt(ref, NOW)).toEqual({ status: 'already_processed' });
+    const pay = await payment(ref);
+    const led = await ledger(pay.id);
+    expect(led).toHaveLength(2);
+    expect(new Set(led.map((r) => r.txn_id)).size).toBe(1);
+    expect(sum(led.filter((r) => r.account === 'refund_payable'), 'credit_kobo')).toBe(Number(pay.amount_kobo));
+    expect(sum(led, 'debit_kobo')).toBe(sum(led, 'credit_kobo'));
+    expect((await bookings(inst.id))[0].status).toBe('payment_failed');
   });
 
   it('a failed charge fails the payment and releases the seat', async () => {
@@ -258,6 +282,13 @@ describe('confirmPayment', () => {
   });
 });
 
+// The route uses the real clock, so these tests post their trip relative to it.
+const realSetup = () => {
+  const now = new Date();
+  const date = lagosDate(new Date(now.getTime() + 2 * 86_400_000));
+  return setup({ ...oneOff, oneOffDate: date }, now);
+};
+
 describe('webhook route', () => {
   const call = (body: string, signature: string | null) =>
     webhookPost(new Request('http://localhost:3000/api/payments/webhook', {
@@ -267,7 +298,7 @@ describe('webhook route', () => {
     JSON.stringify({ event, data: { reference, amount, status: event === 'charge.success' ? 'success' : 'failed' } });
 
   it('a valid signature confirms the booking (truth from the provider, not the body)', async () => {
-    const { inst } = await setup();
+    const { inst } = await realSetup();
     const p = await makeUser();
     const ref = await holdRef(p, inst.id, new Date());
     await charge(ref, 'success');
@@ -278,7 +309,7 @@ describe('webhook route', () => {
   });
 
   it('a bad or missing signature is 401 and changes nothing', async () => {
-    const { inst } = await setup();
+    const { inst } = await realSetup();
     const p = await makeUser();
     const ref = await holdRef(p, inst.id, new Date());
     await charge(ref, 'success');

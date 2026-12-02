@@ -7,6 +7,11 @@ import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
 
+async function capturedKobo(db: ReturnType<typeof createAdminSupabase>, paymentId: string): Promise<number> {
+  const { data } = await db.from('ledger_entries').select('debit_kobo').eq('payment_id', paymentId).eq('account', 'paystack_cash');
+  return (data ?? []).reduce((a, r) => a + Number(r.debit_kobo), 0);
+}
+
 export default async function ReturnPage({ searchParams }: { searchParams: Promise<{ reference?: string }> }) {
   const { userId } = await requireUser();
   const reference = String((await searchParams).reference ?? '');
@@ -15,7 +20,7 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   if (!pay || pay.passenger_id !== userId) notFound();
 
   await confirmPayment({ db, payments: getPaymentProvider(db) }, reference); // idempotent
-  const { data: payment } = await db.from('payments').select('status').eq('id', pay.id).single();
+  const { data: payment } = await db.from('payments').select('status, failure_reason, amount_kobo').eq('id', pay.id).single();
   const { data: rows } = await db
     .from('bookings')
     .select('id, status, seat_price_kobo, booking_fee_kobo, trip_instances(departure_at)')
@@ -27,7 +32,12 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   return (
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-2xl font-semibold">Your payment</h1>
-      {payment?.status === 'failed' && <p role="alert" className="mt-4 text-red-700">Payment failed — no money was taken.</p>}
+      {payment?.status === 'failed' && (payment.failure_reason === 'amount_mismatch' || payment.failure_reason === 'paid_after_failure') && (
+        <p role="alert" className="mt-4 text-red-700">
+          Your payment didn&apos;t match the booking; {formatNaira(await capturedKobo(db, pay.id))} will be refunded.
+        </p>
+      )}
+      {payment?.status === 'failed' && payment.failure_reason !== 'amount_mismatch' && payment.failure_reason !== 'paid_after_failure' && <p role="alert" className="mt-4 text-red-700">Payment failed — no money was taken.</p>}
       {payment?.status === 'initialized' && (
         <p className="mt-4">
           Waiting for payment confirmation…{' '}
