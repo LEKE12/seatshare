@@ -116,12 +116,12 @@ export async function getDriverTripDetail(
     .from('bookings')
     .select('id, trip_instance_id, passenger_id, pickup_position, dropoff_position, status, hold_expires_at')
     .in('trip_instance_id', instances.map((i) => i.id))
-    .in('status', ['confirmed', 'pending_payment']);
-  // Same live rule as search: confirmed, or pending with an unexpired hold.
+    .in('status', ['requested', 'confirmed', 'boarded', 'pending_payment']);
+  // Same live rule as search: requested/confirmed/boarded, or pending with an unexpired hold.
   const live = (bookings ?? []).filter(
-    (b) => b.status === 'confirmed' || new Date(b.hold_expires_at).getTime() > now.getTime(),
+    (b) => b.status !== 'pending_payment' || new Date(b.hold_expires_at).getTime() > now.getTime(),
   );
-  const passengerIds = [...new Set(live.filter((b) => b.status === 'confirmed').map((b) => b.passenger_id))];
+  const passengerIds = [...new Set(live.filter((b) => b.status === 'confirmed' || b.status === 'boarded').map((b) => b.passenger_id))];
   const [{ data: profiles }, { data: convs }] = passengerIds.length
     ? await Promise.all([
         db.from('profiles').select('id, first_name, last_name').in('id', passengerIds),
@@ -135,7 +135,7 @@ export async function getDriverTripDetail(
     stops,
     instances: instances.map((i) => {
       const mine = live.filter((b) => b.trip_instance_id === i.id);
-      const confirmed = mine.filter((b) => b.status === 'confirmed');
+      const confirmed = mine.filter((b) => b.status === 'confirmed' || b.status === 'boarded'); // requests and unpaid holds count as held
       return {
         id: i.id,
         departureAt: new Date(i.departure_at),

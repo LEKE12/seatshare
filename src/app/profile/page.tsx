@@ -10,6 +10,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const db = createAdminSupabase();
   const { data: p } = await db
     .from('profiles').select('first_name, last_name, photo_path, verification_status').eq('id', userId).single();
+  const { count: unread } = await db
+    .from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).is('read_at', null);
   const verified = p?.verification_status === 'verified';
   const isDriver = verified && (await canPostTrips(db, userId)).ok;
   const photoUrl = p?.photo_path
@@ -29,6 +31,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <span className="mt-1 inline-block rounded bg-green-100 px-2 py-0.5 text-sm text-green-800">Verified</span>
           <Link href="/search" className="mt-6 block w-full rounded border border-black p-3 text-center">
             Find a ride
+          </Link>
+          <Link href="/notifications" className="mt-3 block w-full rounded border border-black p-3 text-center">
+            Notifications{unread ? ` (${unread} new)` : ''}
           </Link>
           <Link href="/messages" className="mt-3 block w-full rounded border border-black p-3 text-center">
             Messages

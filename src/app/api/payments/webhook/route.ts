@@ -2,6 +2,7 @@ import { env } from '@/lib/env';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
+import { getNotifier } from '@/features/notify/get-notifier';
 import { verifyWebhookSignature } from '@/features/booking/payments/signature';
 
 export async function POST(request: Request): Promise<Response> {
@@ -22,6 +23,6 @@ export async function POST(request: Request): Promise<Response> {
     return new Response('ok');
   }
   const db = createAdminSupabase();
-  await confirmPayment({ db, payments: getPaymentProvider(db) }, reference);
+  await confirmPayment({ db, payments: getPaymentProvider(db), notifier: getNotifier(db) }, reference);
   return new Response('ok');
 }

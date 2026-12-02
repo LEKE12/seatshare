@@ -18,7 +18,8 @@
     "db:env": "tsx scripts/db-env.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "user:delete": "tsx scripts/delete-user.ts",
-    "trips:generate": "tsx scripts/generate-instances.ts"
+    "trips:generate": "tsx scripts/generate-instances.ts",
+    "jobs:run": "tsx scripts/run-jobs.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

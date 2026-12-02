@@ -72,14 +72,24 @@ export type Database = {
       };
       bookings: {
         Row: {
+          boarded_at: string | null;
+          boarding_code: string | null;
           booking_fee_kobo: number;
+          cancelled_at: string | null;
           created_at: string;
+          disputed_at: string | null;
           dropoff_position: number;
+          dropped_at: string | null;
           hold_expires_at: string;
           id: string;
+          no_show_at: string | null;
           passenger_id: string;
           payment_id: string;
           pickup_position: number;
+          released_at: string | null;
+          reminded_15_at: string | null;
+          reminded_60_at: string | null;
+          request_expires_at: string | null;
           seat_price_kobo: number;
           segment_m: number;
           status: string;
@@ -87,28 +97,48 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          boarded_at?: string | null;
+          boarding_code?: string | null;
           booking_fee_kobo: number;
+          cancelled_at?: string | null;
           created_at?: string;
+          disputed_at?: string | null;
           dropoff_position: number;
+          dropped_at?: string | null;
           hold_expires_at: string;
           id?: string;
+          no_show_at?: string | null;
           passenger_id: string;
           payment_id: string;
           pickup_position: number;
+          released_at?: string | null;
+          reminded_15_at?: string | null;
+          reminded_60_at?: string | null;
+          request_expires_at?: string | null;
           seat_price_kobo: number;
           segment_m: number;
           status?: string;
           trip_instance_id: string;
         };
         Update: {
+          boarded_at?: string | null;
+          boarding_code?: string | null;
           booking_fee_kobo?: number;
+          cancelled_at?: string | null;
           created_at?: string;
+          disputed_at?: string | null;
           dropoff_position?: number;
+          dropped_at?: string | null;
           hold_expires_at?: string;
           id?: string;
+          no_show_at?: string | null;
           passenger_id?: string;
           payment_id?: string;
           pickup_position?: number;
+          released_at?: string | null;
+          reminded_15_at?: string | null;
+          reminded_60_at?: string | null;
+          request_expires_at?: string | null;
           seat_price_kobo?: number;
           segment_m?: number;
           status?: string;
@@ -312,6 +342,34 @@ export type Database = {
           },
         ];
       };
+      fake_outbox: {
+        Row: {
+          body: string;
+          channel: string;
+          created_at: string;
+          id: number;
+          to_phone: string | null;
+          to_user: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          channel: string;
+          created_at?: string;
+          id?: number;
+          to_phone?: string | null;
+          to_user?: string | null;
+        };
+        Update: {
+          body?: string;
+          channel?: string;
+          created_at?: string;
+          id?: number;
+          to_phone?: string | null;
+          to_user?: string | null;
+        };
+        Relationships: [];
+      };
       fake_payment_charges: {
         Row: {
           amount_kobo: number;
@@ -439,6 +497,48 @@ export type Database = {
           },
         ];
       };
+      notifications: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          kind: string;
+          read_at: string | null;
+          title: string;
+          url: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          read_at?: string | null;
+          title: string;
+          url?: string | null;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          read_at?: string | null;
+          title?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       payments: {
         Row: {
           amount_kobo: number;
@@ -483,6 +583,91 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      policy_settings: {
+        Row: {
+          auto_end_after_minutes: number;
+          boarding_lock_minutes: number;
+          boarding_max_wrong: number;
+          driver_fee_hours: number;
+          driver_late_cancel_fee_kobo: number;
+          driver_no_show_after_minutes: number;
+          driver_strike_hours: number;
+          id: number;
+          location_stale_seconds: number;
+          low_rating_max: number;
+          no_show_radius_m: number;
+          no_show_wait_minutes: number;
+          passenger_full_refund_hours: number;
+          passenger_half_refund_hours: number;
+          passenger_half_refund_pct: number;
+          payout_min_kobo: number;
+          problem_window_minutes: number;
+          rating_window_days: number;
+          release_after_minutes: number;
+          request_expiry_minutes: number;
+          start_window_minutes: number;
+          strike_window_days: number;
+          strikes_to_pause: number;
+          unconfirmed_release_hours: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          auto_end_after_minutes: number;
+          boarding_lock_minutes: number;
+          boarding_max_wrong: number;
+          driver_fee_hours: number;
+          driver_late_cancel_fee_kobo: number;
+          driver_no_show_after_minutes: number;
+          driver_strike_hours: number;
+          id?: number;
+          location_stale_seconds: number;
+          low_rating_max: number;
+          no_show_radius_m: number;
+          no_show_wait_minutes: number;
+          passenger_full_refund_hours: number;
+          passenger_half_refund_hours: number;
+          passenger_half_refund_pct: number;
+          payout_min_kobo: number;
+          problem_window_minutes: number;
+          rating_window_days: number;
+          release_after_minutes: number;
+          request_expiry_minutes: number;
+          start_window_minutes: number;
+          strike_window_days: number;
+          strikes_to_pause: number;
+          unconfirmed_release_hours: number;
+          updated_at?: string;
+        };
+        Update: {
+          auto_end_after_minutes?: number;
+          boarding_lock_minutes?: number;
+          boarding_max_wrong?: number;
+          driver_fee_hours?: number;
+          driver_late_cancel_fee_kobo?: number;
+          driver_no_show_after_minutes?: number;
+          driver_strike_hours?: number;
+          id?: number;
+          location_stale_seconds?: number;
+          low_rating_max?: number;
+          no_show_radius_m?: number;
+          no_show_wait_minutes?: number;
+          passenger_full_refund_hours?: number;
+          passenger_half_refund_hours?: number;
+          passenger_half_refund_pct?: number;
+          payout_min_kobo?: number;
+          problem_window_minutes?: number;
+          rating_window_days?: number;
+          release_after_minutes?: number;
+          request_expiry_minutes?: number;
+          start_window_minutes?: number;
+          strike_window_days?: number;
+          strikes_to_pause?: number;
+          unconfirmed_release_hours?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       pricing_settings: {
         Row: {
@@ -584,24 +769,36 @@ export type Database = {
       };
       trip_instances: {
         Row: {
+          cancel_reason: string | null;
+          cancelled_at: string | null;
           departure_at: string;
+          ended_at: string | null;
           id: string;
           seats_offered: number;
+          started_at: string | null;
           status: string;
           trip_id: string;
         };
         ComputedFields: never;
         Insert: {
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
           departure_at: string;
+          ended_at?: string | null;
           id?: string;
           seats_offered: number;
+          started_at?: string | null;
           status?: string;
           trip_id: string;
         };
         Update: {
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
           departure_at?: string;
+          ended_at?: string | null;
           id?: string;
           seats_offered?: number;
+          started_at?: string | null;
           status?: string;
           trip_id?: string;
         };

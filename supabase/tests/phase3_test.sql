@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(21);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -32,6 +32,38 @@ select ok(not has_function_privilege('anon', 'public.anonymise_user(uuid, timest
 select ok(not has_function_privilege('anon', 'public.stop_user_trips(uuid, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.stop_user_trips(uuid, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.stop_user_trips(uuid, timestamptz)', 'execute'), 'stop_user_trips is service_role only');
+
+-- Task 2: policy settings, notifications, fake outbox.
+insert into public.notifications (user_id, kind, title, body) values
+  ('00000000-0000-0000-0000-0000000003a1', 'warning', 'for a1', 'x'),
+  ('00000000-0000-0000-0000-0000000003a2', 'warning', 'for a2', 'y');
+insert into public.fake_outbox (channel, to_user, body) values ('push', '00000000-0000-0000-0000-0000000003a1', 'z');
+
+select is((select passenger_full_refund_hours::text || '/' || driver_late_cancel_fee_kobo::text || '/' || release_after_minutes::text
+  from public.policy_settings), '12/100000/120', 'policy_settings seeded with one row');
+select throws_ok($$insert into public.policy_settings (id) values (2)$$, null, null, 'policy_settings is a singleton');
+select lives_ok($$insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo)
+  values (gen_random_uuid(), 'driver_available', '00000000-0000-0000-0000-0000000003c1', 1),
+         (gen_random_uuid(), 'transfers_in_transit', '00000000-0000-0000-0000-0000000003c1', 1)$$, 'new ledger accounts accepted');
+select throws_ok($$insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo)
+  values (gen_random_uuid(), 'bogus', '00000000-0000-0000-0000-0000000003c1', 1)$$, '23514', null, 'unknown ledger account rejected');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
+select is((select title from public.notifications), 'for a2', 'a user reads only their own notifications and nothing else');
+select is((select count(*)::int from public.notifications), 1, 'exactly one row visible');
+select throws_ok($$select * from public.fake_outbox$$, '42501', null, 'authenticated cannot select fake_outbox');
+select throws_ok($$update public.policy_settings set strikes_to_pause = 1$$, '42501', null, 'authenticated cannot update policy_settings');
+select throws_ok($$update public.notifications set read_at = now()$$, '42501', null, 'authenticated cannot update notifications');
+select is((select count(*)::int from public.policy_settings), 1, 'authenticated can read policy_settings');
+
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select throws_ok($$select * from public.fake_outbox$$, '42501', null, 'anon cannot select fake_outbox');
+select throws_ok($$update public.policy_settings set strikes_to_pause = 1$$, '42501', null, 'anon cannot update policy_settings');
+select is((select count(*)::int from public.notifications), 0, 'anon sees no notifications');
+reset role;
 
 select * from finish();
 rollback;

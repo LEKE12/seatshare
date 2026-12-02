@@ -59,7 +59,7 @@ export async function quoteBooking(
 
   const { data: live } = await db.from('bookings').select('trip_instance_id, passenger_id, status, hold_expires_at')
     .in('trip_instance_id', ids)
-    .or(`status.eq.confirmed,and(status.eq.pending_payment,hold_expires_at.gt.${now.toISOString()})`);
+    .or(`status.in.(requested,confirmed,boarded),and(status.eq.pending_payment,hold_expires_at.gt.${now.toISOString()})`);
   const taken = new Map<string, number>();
   const mine = new Set<string>();
   for (const b of live ?? []) {

@@ -7,6 +7,7 @@ import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
+import { getNotifier } from '@/features/notify/get-notifier';
 
 async function capturedKobo(db: ReturnType<typeof createAdminSupabase>, paymentId: string): Promise<number> {
   const { data } = await db.from('ledger_entries').select('debit_kobo').eq('payment_id', paymentId).eq('account', 'paystack_cash');
@@ -20,7 +21,7 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   const { data: pay } = await db.from('payments').select('id, passenger_id').eq('reference', reference).maybeSingle();
   if (!pay || pay.passenger_id !== userId) notFound();
 
-  await confirmPayment({ db, payments: getPaymentProvider(db) }, reference); // idempotent
+  await confirmPayment({ db, payments: getPaymentProvider(db), notifier: getNotifier(db) }, reference); // idempotent
   const { data: payment } = await db.from('payments').select('status, failure_reason, amount_kobo').eq('id', pay.id).single();
   const { data: rows } = await db
     .from('bookings')
