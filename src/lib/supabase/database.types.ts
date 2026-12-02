@@ -441,7 +441,7 @@ export type Database = {
           debit_kobo: number;
           driver_id: string | null;
           id: string;
-          payment_id: string;
+          payment_id: string | null;
           txn_id: string;
         };
         ComputedFields: never;
@@ -453,7 +453,7 @@ export type Database = {
           debit_kobo?: number;
           driver_id?: string | null;
           id?: string;
-          payment_id: string;
+          payment_id?: string | null;
           txn_id: string;
         };
         Update: {
@@ -464,7 +464,7 @@ export type Database = {
           debit_kobo?: number;
           driver_id?: string | null;
           id?: string;
-          payment_id?: string;
+          payment_id?: string | null;
           txn_id?: string;
         };
         Relationships: [

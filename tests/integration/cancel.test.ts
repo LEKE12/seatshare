@@ -89,8 +89,7 @@ async function status(bookingId: string) {
   const { data } = await db.from('bookings').select('status').eq('id', bookingId).single();
   return data!.status;
 }
-async function single(driverIsNew = true) {
-  void driverIsNew;
+async function single() {
   const driver = await makeUser({ driver: true });
   const [inst] = await instances(await post(driver));
   const passenger = await makeUser();
@@ -318,6 +317,47 @@ describe('removed driver', () => {
     const { data: av } = await db.from('ledger_entries').select('id').eq('driver_id', driver).eq('account', 'driver_available');
     expect(av).toEqual([]);
     expect(await status(b.id)).toBe('cancelled_by_driver');
+  });
+});
+
+describe('removed driver notifications', () => {
+  it('deleteUserAndData notifies each passenger of the cancelled ride with the refund', async () => {
+    const { driver, passenger, seat } = await single();
+    const res = await deleteUserAndData(db, driver, () => NOW, new FakeNotifier(db));
+    expect(res.mode).toBe('anonymised');
+    const { data: n } = await db.from('notifications').select('kind, body').eq('user_id', passenger);
+    expect(n).toHaveLength(1);
+    expect(n![0].kind).toBe('trip_cancelled');
+    expect(n![0].body).toContain(`₦${((seat + FEE) / 100).toLocaleString('en-US')} back`);
+  });
+});
+
+describe('fix round: failures and ledger attribution', () => {
+  it('cancel all remaining reports a real failure instead of success', async () => {
+    const driver = await makeUser({ driver: true });
+    const all = await instances(await post(driver, weekdays));
+    const monday = all.find((i) => i.departure_at === '2026-12-07T05:45:00+00:00')!;
+    const p = await makeUser();
+    const { paymentId } = await paid(p, monday.id, 'week');
+    const failing = new Proxy(db, {
+      get: (t, k) => (k === 'rpc' ? async () => ({ data: null, error: { message: 'boom' } }) : Reflect.get(t, k).bind?.(t) ?? Reflect.get(t, k)),
+    });
+    const r = await cancelRemainingAsPassenger({ db: failing as unknown as typeof db, now: () => new Date('2026-12-08T00:00:00Z') }, p, paymentId);
+    expect(r).toEqual({ ok: false, message: 'Something went wrong, please try again.' });
+  });
+
+  it('the late fee is not attributed to any passenger payment and balances on its own', async () => {
+    const driver = await makeUser({ driver: true });
+    const [inst] = await instances(await post(driver));
+    const { paymentId } = await paid(await makeUser(), inst.id);
+    await cancelInstanceAsDriver(depsAt(before(0.5)), driver, inst.id);
+    const { data: onPay } = await db.from('ledger_entries').select('debit_kobo, credit_kobo').eq('payment_id', paymentId);
+    expect((onPay ?? []).some((l) => Number(l.debit_kobo) === 100000 || Number(l.credit_kobo) === 100000)).toBe(false);
+    const { data: fee } = await db.from('ledger_entries').select('txn_id, payment_id, account, debit_kobo, credit_kobo').eq('driver_id', driver).eq('account', 'driver_available');
+    expect(fee).toHaveLength(1);
+    expect(fee![0].payment_id).toBeNull();
+    const { data: txn } = await db.from('ledger_entries').select('debit_kobo, credit_kobo').eq('txn_id', fee![0].txn_id);
+    expect(txn!.reduce((a, l) => a + Number(l.debit_kobo), 0)).toBe(txn!.reduce((a, l) => a + Number(l.credit_kobo), 0));
   });
 });
 

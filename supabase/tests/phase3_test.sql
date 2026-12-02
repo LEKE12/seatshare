@@ -1,5 +1,5 @@
 begin;
-select plan(27);
+select plan(29);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -49,6 +49,10 @@ select throws_ok($$insert into public.ledger_entries (txn_id, account, payment_i
   values (gen_random_uuid(), 'bogus', '00000000-0000-0000-0000-0000000003c1', 1)$$, '23514', null, 'unknown ledger account rejected');
 
 -- Task 3: cancellations.
+select throws_ok($$insert into public.ledger_entries (txn_id, account, debit_kobo) values (gen_random_uuid(), 'driver_payable', 1)$$,
+  '23514', null, 'driver_payable rows must carry a payment');
+select lives_ok($$insert into public.ledger_entries (txn_id, account, driver_id, debit_kobo)
+  values (gen_random_uuid(), 'driver_available', '00000000-0000-0000-0000-0000000003a1', 1)$$, 'driver_available rows need no payment');
 select ok(not has_function_privilege('anon', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute'), 'cancel_booking_passenger is service_role only');

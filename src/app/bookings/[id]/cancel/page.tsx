@@ -64,8 +64,8 @@ export default async function CancelBookingPage({
           </p>
           <p className="mt-2 font-medium">You will get {formatNaira(total)} back.</p>
           <p className="mt-1 text-sm text-gray-600">
-            Cancel at least {policy.passengerFullRefundHours} hours before pickup for the full seat price back, at least{' '}
-            {policy.passengerHalfRefundHours} hour for {policy.passengerHalfRefundPct}%. The booking fee is not refunded.
+            Cancel at least {policy.passengerFullRefundHours} hours before departure for the full seat price back, at least{' '}
+            {policy.passengerHalfRefundHours} hour for {policy.passengerHalfRefundPct}%.{booking.status === 'requested' ? '' : ' The booking fee is not refunded.'}
           </p>
           <form action={cancelBookingAction} className="mt-4">
             <input type="hidden" name="booking" value={booking.id} />

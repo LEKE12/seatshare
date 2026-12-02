@@ -42,7 +42,11 @@ export async function cancelBookingAsPassenger(
   const { data, error } = await deps.db.rpc('cancel_booking_passenger', {
     p_booking: bookingId, p_passenger: passengerId, p_now: nowOf(deps).toISOString(),
   });
-  if (error) return { ok: false, message: error.message.includes('NOT_CANCELLABLE') ? NOT_CANCELLABLE : GENERIC };
+  if (error) {
+    if (error.message.includes('NOT_CANCELLABLE')) return { ok: false, message: NOT_CANCELLABLE };
+    console.error('cancel_booking_passenger failed:', error.message);
+    return { ok: false, message: GENERIC };
+  }
   return { ok: true, refundKobo: Number((data as { refund_kobo: number }).refund_kobo) };
 }
 
@@ -53,7 +57,7 @@ export async function cancelRemainingAsPassenger(
   const now = nowOf(deps);
   const { data, error } = await deps.db
     .from('bookings')
-    .select('id, trip_instances!inner(departure_at, status), payments!inner(passenger_id)')
+    .select('id, trip_instances!inner(departure_at, status)')
     .eq('payment_id', paymentId)
     .eq('passenger_id', passengerId)
     .in('status', ['requested', 'confirmed']);
@@ -68,6 +72,9 @@ export async function cancelRemainingAsPassenger(
     if (res.ok) {
       cancelled += 1;
       refundKobo += res.refundKobo;
+    } else if (res.message !== NOT_CANCELLABLE) {
+      // A real failure: never report success for a half-done batch (the cancelled days stay refunded; retrying skips them).
+      return { ok: false, message: res.message };
     }
   }
   if (cancelled === 0) return { ok: false, message: NOT_CANCELLABLE };
@@ -95,10 +102,14 @@ async function notifyDriverCancel(deps: Deps, r: InstanceResult): Promise<void> 
       }
     }
     if (r.strike) {
-      await notify(nd, r.driver_id, {
-        kind: 'strike', title: 'Strike recorded',
-        body: `Cancelling the ${when} ride at short notice counts as a strike.`, url: '/drive',
-      });
+      try {
+        await notify(nd, r.driver_id, {
+          kind: 'strike', title: 'Strike recorded',
+          body: `Cancelling the ${when} ride at short notice counts as a strike.`, url: '/drive',
+        });
+      } catch (e) {
+        console.error('strike notification failed:', e);
+      }
     }
     if (r.paused) {
       await notify(nd, r.driver_id, {
@@ -118,7 +129,11 @@ export async function cancelInstanceAsDriver(
   const { data, error } = await deps.db.rpc('cancel_instance_driver', {
     p_instance: instanceId, p_driver: driverId, p_now: nowOf(deps).toISOString(),
   });
-  if (error) return { ok: false, message: error.message.includes('NOT_AVAILABLE') ? NOT_AVAILABLE : GENERIC };
+  if (error) {
+    if (error.message.includes('NOT_AVAILABLE')) return { ok: false, message: NOT_AVAILABLE };
+    console.error('cancel_instance_driver failed:', error.message);
+    return { ok: false, message: GENERIC };
+  }
   const r = data as unknown as InstanceResult;
   await notifyDriverCancel(deps, r);
   return { ok: true, refunded: Number(r.refunded_kobo), tier: r.tier };

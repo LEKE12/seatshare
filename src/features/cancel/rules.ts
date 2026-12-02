@@ -3,7 +3,7 @@ import type { PolicySettings } from '@/features/policy/settings';
 export type PassengerTier = 'full' | 'half' | 'none';
 export type DriverTier = 'free' | 'strike' | 'strike_and_fee';
 
-/** hoursBefore = hours from now until pickup. A boundary (>=) falls in the more generous tier. */
+/** hoursBefore = hours from now until departure. A boundary (>=) falls in the more generous tier. */
 export function passengerTier(hoursBefore: number, p: PolicySettings): PassengerTier {
   if (hoursBefore >= p.passengerFullRefundHours) return 'full';
   if (hoursBefore >= p.passengerHalfRefundHours) return 'half';
