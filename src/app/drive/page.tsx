@@ -31,6 +31,7 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
       {sp.stopped === '1' && <p role="status" className="mt-2 text-green-700">Trip stopped. Upcoming departures were cancelled.</p>}
       {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
       <Link href="/drive/new" className="mt-4 block rounded bg-black p-3 text-center text-white">Post a trip</Link>
+      <Link href="/drive/requests" className="mt-2 block rounded border border-black p-3 text-center">Seat requests</Link>
       {trips.length === 0 && <p className="mt-6 text-gray-600">You have not posted any trips yet.</p>}
       <ul className="mt-6 space-y-4">
         {trips.map((t) => (

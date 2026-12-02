@@ -24,6 +24,7 @@ export type NewTripInput = {
   noSmoking: boolean;
   hasAc: boolean;
   quietRide: boolean;
+  bookingMode?: 'instant' | 'approve';
 };
 export type PostTripResult = { ok: true; tripId: string } | { ok: false; message: string };
 
@@ -66,6 +67,8 @@ export async function postTrip(
   } else {
     return fail(GENERIC);
   }
+
+  if (input.bookingMode !== undefined && input.bookingMode !== 'instant' && input.bookingMode !== 'approve') return fail(GENERIC);
 
   const maxSeats = driver.vehicleSeats - 1;
   if (!Number.isInteger(input.seatsOffered) || input.seatsOffered < 1 || input.seatsOffered > maxSeats) {
@@ -116,6 +119,7 @@ export async function postTrip(
         end_date: input.kind === 'repeating' ? (input.endDate ?? null) : null,
         seats_offered: input.seatsOffered, rate_per_km_kobo: input.ratePerKmKobo,
         women_only: input.womenOnly, no_smoking: input.noSmoking, has_ac: input.hasAc, quiet_ride: input.quietRide,
+        booking_mode: input.bookingMode ?? 'instant',
       },
       stops,
       instances,

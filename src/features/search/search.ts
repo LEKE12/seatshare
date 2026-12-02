@@ -29,6 +29,7 @@ export type SearchResult = {
   bookingFeeKobo: number;
   womenOnly: boolean;
   flags: string[];
+  bookingMode: 'instant' | 'approve';
   rating: null;
 };
 export type InstanceDetail = {
@@ -60,9 +61,11 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
   if (rows.length === 0) return [];
   const settings = await getPricingSettings(db);
   const driverIds = [...new Set(rows.map((r) => r.driver_id))];
-  const [{ data: profiles }, { data: apps }] = await Promise.all([
+  const tripIds = [...new Set(rows.map((r) => r.trip_id))];
+  const [{ data: profiles }, { data: apps }, { data: modes }] = await Promise.all([
     db.from('profiles').select('id, first_name, last_name, photo_path').in('id', driverIds),
     db.from('driver_applications').select('user_id, make, model, colour').in('user_id', driverIds),
+    db.from('trips').select('id, booking_mode').in('id', tripIds),
   ]);
   const photos = new Map<string, string | null>();
   await Promise.all(
@@ -78,7 +81,9 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
     const a = (apps ?? []).find((x) => x.user_id === r.driver_id);
     const first = (p?.first_name ?? '').trim();
     const initial = (p?.last_name ?? '').trim().charAt(0).toUpperCase();
+    const bookingMode = (modes ?? []).find((m) => m.id === r.trip_id)?.booking_mode === 'approve' ? 'approve' : 'instant';
     const flags = [
+      bookingMode === 'approve' && 'Driver approves each request',
       r.women_only && 'Women only',
       r.no_smoking && 'No smoking',
       r.has_ac && 'AC',
@@ -100,6 +105,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       bookingFeeKobo: settings.bookingFeeKobo,
       womenOnly: r.women_only,
       flags,
+      bookingMode,
       rating: null,
     };
   });

@@ -1,5 +1,5 @@
 begin;
-select plan(29);
+select plan(35);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -65,6 +65,21 @@ select ok(not has_function_privilege('anon', 'public._cancel_instance(uuid, time
 select ok(not has_function_privilege('anon', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute')
   and not has_function_privilege('authenticated', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute')
   and has_function_privilege('service_role', 'public._refund_booking(uuid, uuid, bigint, bigint)', 'execute'), '_refund_booking is service_role only');
+
+select ok(not has_function_privilege('anon', 'public.decide_request(uuid, uuid, boolean, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.decide_request(uuid, uuid, boolean, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.decide_request(uuid, uuid, boolean, timestamptz)', 'execute'), 'decide_request is service_role only');
+select ok(not has_function_privilege('anon', 'public.expire_requests(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.expire_requests(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.expire_requests(timestamptz)', 'execute'), 'expire_requests is service_role only');
+select ok(not has_function_privilege('anon', 'public._pick_boarding_code(uuid, text[])', 'execute')
+  and not has_function_privilege('authenticated', 'public._pick_boarding_code(uuid, text[])', 'execute')
+  and has_function_privilege('service_role', 'public._pick_boarding_code(uuid, text[])', 'execute'), '_pick_boarding_code is service_role only');
+select ok(not has_function_privilege('anon', 'public._assign_boarding_code(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._assign_boarding_code(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._assign_boarding_code(uuid)', 'execute'), '_assign_boarding_code is service_role only');
+select is((select column_default from information_schema.columns where table_name = 'trips' and column_name = 'booking_mode'), '''instant''::text', 'trips default to instant booking');
+select throws_ok($$update public.trips set booking_mode = 'bogus'$$, null, null, 'booking_mode is constrained');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';

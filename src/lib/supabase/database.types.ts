@@ -893,6 +893,7 @@ export type Database = {
       };
       trips: {
         Row: {
+          booking_mode: string;
           created_at: string;
           days_of_week: number[] | null;
           departure_time: string;
@@ -913,6 +914,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          booking_mode?: string;
           created_at?: string;
           days_of_week?: number[] | null;
           departure_time: string;
@@ -932,6 +934,7 @@ export type Database = {
           women_only?: boolean;
         };
         Update: {
+          booking_mode?: string;
           created_at?: string;
           days_of_week?: number[] | null;
           departure_time?: string;
@@ -1004,6 +1007,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      _assign_boarding_code: { Args: { p_booking: string }; Returns: string };
       _cancel_instance: {
         Args: {
           p_instance: string;
@@ -1012,6 +1016,10 @@ export type Database = {
           p_reason: string;
         };
         Returns: Json;
+      };
+      _pick_boarding_code: {
+        Args: { p_forced?: string[]; p_instance: string };
+        Returns: string;
       };
       _refund_booking: {
         Args: {
@@ -1073,7 +1081,17 @@ export type Database = {
         };
         Returns: string;
       };
+      decide_request: {
+        Args: {
+          p_approve: boolean;
+          p_driver: string;
+          p_now: string;
+          p_payment: string;
+        };
+        Returns: number;
+      };
       driver_is_active: { Args: { p_driver: string }; Returns: boolean };
+      expire_requests: { Args: { p_now: string }; Returns: number };
       instance_detail: {
         Args: {
           p_dropoff_position: number;

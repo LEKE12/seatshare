@@ -5,9 +5,9 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { messageForCode } from '@/features/cancel/messages';
-import { listConfirmedBookings, listPendingRefunds, type MyBooking } from '@/features/booking/my-bookings';
+import { listConfirmedBookings, listPendingRefunds, listWaitingRequests, type MyBooking } from '@/features/booking/my-bookings';
 
-function List({ items, cancellable = false }: { items: MyBooking[]; cancellable?: boolean }) {
+function List({ items, cancellable = false, waiting = false }: { items: MyBooking[]; cancellable?: boolean; waiting?: boolean }) {
   if (items.length === 0) return <p className="mt-2 text-gray-600">None.</p>;
   return (
     <ul className="mt-2 space-y-3">
@@ -16,6 +16,9 @@ function List({ items, cancellable = false }: { items: MyBooking[]; cancellable?
           <p className="font-medium">{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
           <p>{b.pickupName} → {b.dropoffName}</p>
           <p className="text-sm text-gray-700">{b.driverName} · {b.car} · {formatNaira(b.priceKobo)}</p>
+          {waiting && b.expiresAt && (
+            <p className="text-sm text-amber-700">Waiting for the driver to accept — expires {lagosTime(b.expiresAt)}</p>
+          )}
           <form action={openChatAction}>
             <input type="hidden" name="trip" value={b.tripId} />
             <button type="submit" className="mt-1 text-sm underline">Message driver</button>
@@ -43,11 +46,18 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const db = createAdminSupabase();
   const { upcoming, past } = await listConfirmedBookings(db, userId);
   const refunds = await listPendingRefunds(db, userId);
+  const waiting = await listWaitingRequests(db, userId);
   return (
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-2xl font-semibold">My bookings</h1>
       {sp.cancelled === '1' && <p role="status" className="mt-2 text-green-700">Booking cancelled. Any refund is on its way.</p>}
       {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
+      {waiting.length > 0 && (
+        <section aria-labelledby="waiting-heading">
+          <h2 id="waiting-heading" className="mt-4 text-lg font-medium">Waiting for the driver</h2>
+          <List items={waiting} cancellable waiting />
+        </section>
+      )}
       <h2 className="mt-4 text-lg font-medium">Upcoming</h2>
       <List items={upcoming} cancellable />
       <h2 className="mt-6 text-lg font-medium">Past</h2>

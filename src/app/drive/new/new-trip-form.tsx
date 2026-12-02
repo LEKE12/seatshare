@@ -112,6 +112,12 @@ export function NewTripForm({ maxSeats, isFemale, band }: {
         <label className="block"><input type="checkbox" name="quietRide" /> Quiet ride</label>
       </fieldset>
 
+      <fieldset className="space-y-1">
+        <legend className="font-medium">Booking</legend>
+        <label className="block"><input type="radio" name="bookingMode" value="instant" defaultChecked /> Instant: passengers book straight away</label>
+        <label className="block"><input type="radio" name="bookingMode" value="approve" /> I approve each request</label>
+      </fieldset>
+
       <button type="submit" className="w-full rounded bg-black p-3 text-white">Post trip</button>
     </form>
   );

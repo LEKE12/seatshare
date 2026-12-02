@@ -272,8 +272,8 @@ describe("live seats", () => {
 describe("runJobs", () => {
   const deps = { db, notifier, payments };
   it("returns {} with no jobs", async () => {
-    expect(JOBS).toEqual([]);
-    expect(await runJobs(deps, NOW)).toEqual({});
+    expect(JOBS.map((j) => j.name)).toEqual(["expire-requests"]);
+    expect(await runJobs(deps, NOW, [])).toEqual({});
   });
   it("a failing job does not stop the others", async () => {
     const jobs: Job[] = [

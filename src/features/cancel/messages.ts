@@ -2,6 +2,8 @@
 const MESSAGES = [
   "This booking can't be cancelled.",
   "This ride isn't available.",
+  'This request is no longer waiting.',
+  "This request isn't yours to decide.",
   'Something went wrong, please try again.',
 ] as const;
 const GENERIC = MESSAGES.length - 1;
