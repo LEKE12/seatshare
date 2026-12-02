@@ -138,6 +138,56 @@ export type Database = {
           },
         ];
       };
+      conversations: {
+        Row: {
+          created_at: string;
+          driver_id: string;
+          id: string;
+          last_message_at: string | null;
+          passenger_id: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          driver_id: string;
+          id?: string;
+          last_message_at?: string | null;
+          passenger_id: string;
+          trip_id: string;
+        };
+        Update: {
+          created_at?: string;
+          driver_id?: string;
+          id?: string;
+          last_message_at?: string | null;
+          passenger_id?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "conversations_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "conversations_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "conversations_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       driver_applications: {
         Row: {
           bank_account_name: string | null;
@@ -339,6 +389,52 @@ export type Database = {
             columns: ["payment_id"];
             isOneToOne: false;
             referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      messages: {
+        Row: {
+          body: string;
+          conversation_id: string;
+          created_at: string;
+          flag_reasons: string[];
+          flagged: boolean;
+          id: string;
+          sender_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          conversation_id: string;
+          created_at?: string;
+          flag_reasons?: string[];
+          flagged?: boolean;
+          id?: string;
+          sender_id: string;
+        };
+        Update: {
+          body?: string;
+          conversation_id?: string;
+          created_at?: string;
+          flag_reasons?: string[];
+          flagged?: boolean;
+          id?: string;
+          sender_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "messages_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "conversations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "messages_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -671,6 +767,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      can_view_trip: {
+        Args: { p_trip: string; p_user: string };
+        Returns: boolean;
+      };
       confirm_payment: {
         Args: {
           p_now: string;

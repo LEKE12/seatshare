@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(39);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', '2348000001001', 'authenticated', 'authenticated'),
@@ -135,6 +135,25 @@ select is(has_table_privilege('anon', 'public.ledger_entries', 'select'), false,
 select is(has_table_privilege('authenticated', 'public.ledger_entries', 'select'), false, 'authenticated cannot select ledger_entries');
 select is(has_table_privilege('anon', 'public.fake_payment_charges', 'select'), false, 'anon cannot select fake_payment_charges');
 select is(has_table_privilege('authenticated', 'public.fake_payment_charges', 'select'), false, 'authenticated cannot select fake_payment_charges');
+
+-- Chat: participants read, others do not, nobody writes from the client
+insert into public.conversations (id, trip_id, passenger_id, driver_id) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000b001', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a3');
+insert into public.messages (conversation_id, sender_id, body) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000a4', 'hello');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a4","role":"authenticated"}';
+select is((select count(*)::int from public.messages), 1, 'passenger reads the conversation messages');
+select is((select count(*)::int from public.conversations), 1, 'passenger reads the conversation');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3","role":"authenticated"}';
+select is((select count(*)::int from public.messages), 1, 'driver reads the conversation messages');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
+select is((select count(*)::int from public.messages), 0, 'non-participant reads no messages');
+select is((select count(*)::int from public.conversations), 0, 'non-participant reads no conversations');
+select throws_ok(
+  $$insert into public.messages (conversation_id, sender_id, body) values ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000a2', 'hi')$$,
+  '42501', null, 'authenticated cannot insert messages');
+reset role;
 
 select * from finish();
 rollback;

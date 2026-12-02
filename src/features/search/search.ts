@@ -15,6 +15,7 @@ export type SearchInput = {
 };
 export type SearchResult = {
   instanceId: string;
+  tripId: string;
   driverName: string;
   driverPhotoUrl: string | null;
   car: string;
@@ -85,6 +86,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
     ].filter((f): f is string => typeof f === 'string');
     return {
       instanceId: r.instance_id,
+      tripId: r.trip_id,
       driverName: initial ? `${first} ${initial}.` : first,
       driverPhotoUrl: photos.get(r.driver_id) ?? null,
       car: [[a?.make, a?.model].filter(Boolean).join(' '), a?.colour].filter(Boolean).join(', '),

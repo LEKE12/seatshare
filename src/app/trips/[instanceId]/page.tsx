@@ -4,6 +4,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { getInstanceDetail } from '@/features/search/search';
+import { openChatAction } from '@/features/chat/actions';
 import { ResultCard } from '@/app/search/result-card';
 
 export default async function TripPage({
@@ -59,6 +60,12 @@ export default async function TripPage({
         </div>
       ) : (
         <p className="mt-6 text-center text-gray-700">This ride is full.</p>
+      )}
+      {viewerId && verified && (
+        <form action={openChatAction} className="mt-3">
+          <input type="hidden" name="trip" value={detail.result.tripId} />
+          <button type="submit" className="block w-full rounded border border-black p-3 text-center">Message driver</button>
+        </form>
       )}
     </main>
   );

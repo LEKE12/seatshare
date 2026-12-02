@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { openChatAction } from '@/features/chat/actions';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
@@ -14,7 +14,10 @@ function List({ items }: { items: MyBooking[] }) {
           <p className="font-medium">{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
           <p>{b.pickupName} → {b.dropoffName}</p>
           <p className="text-sm text-gray-700">{b.driverName} · {b.car} · {formatNaira(b.priceKobo)}</p>
-          <Link href={`/messages?booking=${b.id}`} className="mt-1 inline-block text-sm underline">Message driver</Link>
+          <form action={openChatAction}>
+            <input type="hidden" name="trip" value={b.tripId} />
+            <button type="submit" className="mt-1 text-sm underline">Message driver</button>
+          </form>
         </li>
       ))}
     </ul>
