@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(33);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', '2348000001001', 'authenticated', 'authenticated'),
@@ -126,6 +126,15 @@ select is(
   or has_function_privilege('anon', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
   or has_function_privilege('authenticated', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute'),
   false, 'anon and authenticated cannot execute search_trips or instance_detail');
+
+select is(has_function_privilege('anon', 'public.confirm_payment(text, bigint, timestamptz)', 'execute'), false, 'anon cannot execute confirm_payment');
+select is(has_function_privilege('authenticated', 'public.confirm_payment(text, bigint, timestamptz)', 'execute'), false, 'authenticated cannot execute confirm_payment');
+select is(has_function_privilege('anon', 'public.mark_payment_failed(text)', 'execute'), false, 'anon cannot execute mark_payment_failed');
+select is(has_function_privilege('authenticated', 'public.mark_payment_failed(text)', 'execute'), false, 'authenticated cannot execute mark_payment_failed');
+select is(has_table_privilege('anon', 'public.ledger_entries', 'select'), false, 'anon cannot select ledger_entries');
+select is(has_table_privilege('authenticated', 'public.ledger_entries', 'select'), false, 'authenticated cannot select ledger_entries');
+select is(has_table_privilege('anon', 'public.fake_payment_charges', 'select'), false, 'anon cannot select fake_payment_charges');
+select is(has_table_privilege('authenticated', 'public.fake_payment_charges', 'select'), false, 'authenticated cannot select fake_payment_charges');
 
 select * from finish();
 rollback;

@@ -212,3 +212,141 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.instance_detail(uuid, int, int, uuid, boolean, timestamptz) from public, anon, authenticated;
 grant execute on function public.instance_detail(uuid, int, int, uuid, boolean, timestamptz) to service_role;
+
+
+-- Fake payment provider state (dev/test only) and the double-entry ledger. No client access to either.
+create table public.fake_payment_charges (
+  reference text primary key,
+  amount_kobo bigint not null,
+  status text not null check (status in ('success', 'failed')),
+  created_at timestamptz not null default now()
+);
+create table public.ledger_entries (
+  id uuid primary key default gen_random_uuid(),
+  txn_id uuid not null,
+  account text not null check (account in ('paystack_cash', 'driver_payable', 'platform_fees', 'refund_payable')),
+  driver_id uuid references public.profiles on delete set null,
+  booking_id uuid references public.bookings on delete set null,
+  payment_id uuid not null references public.payments on delete cascade,
+  debit_kobo bigint not null default 0,
+  credit_kobo bigint not null default 0,
+  check (debit_kobo >= 0 and credit_kobo >= 0 and (debit_kobo = 0) <> (credit_kobo = 0)),
+  created_at timestamptz not null default now()
+);
+create index ledger_entries_payment_idx on public.ledger_entries (payment_id);
+create index ledger_entries_txn_idx on public.ledger_entries (txn_id);
+alter table public.fake_payment_charges enable row level security;
+alter table public.ledger_entries enable row level security;
+revoke all on public.fake_payment_charges, public.ledger_entries from anon, authenticated;
+
+-- Confirm a paid payment exactly once and post one balanced ledger transaction.
+-- Candidates are this payment's bookings still pending_payment, or 'expired' (a later re-hold by the same passenger may have flipped a lapsed hold).
+-- Returns 'already_processed' | 'failed' | 'confirmed' | 'partially_refund_due' | 'refund_due'.
+create function public.confirm_payment(p_reference text, p_paid_amount_kobo bigint, p_now timestamptz)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_pay public.payments;
+  v_b record;
+  v_inst record;
+  v_txn uuid := gen_random_uuid();
+  v_ok boolean;
+  v_n_confirmed int := 0;
+  v_n_refund int := 0;
+  v_debits bigint;
+  v_credits bigint;
+begin
+  select * into v_pay from public.payments where reference = p_reference for update;
+  if not found then raise exception 'NOT_FOUND'; end if;
+  if v_pay.status <> 'initialized' then return 'already_processed'; end if;
+
+  if p_paid_amount_kobo is distinct from v_pay.amount_kobo then
+    update public.payments set status = 'failed', failure_reason = 'amount_mismatch' where id = v_pay.id;
+    update public.bookings set status = 'payment_failed'
+      where payment_id = v_pay.id and status in ('pending_payment', 'expired');
+    return 'failed';
+  end if;
+
+  update public.payments set status = 'success', paid_at = p_now where id = v_pay.id;
+
+  -- Lock the instances in a fixed order, as create_booking_hold does.
+  perform 1 from public.trip_instances
+    where id in (select trip_instance_id from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired'))
+    order by id for update;
+
+  insert into public.ledger_entries (txn_id, account, payment_id, debit_kobo)
+    values (v_txn, 'paystack_cash', v_pay.id, v_pay.amount_kobo);
+
+  for v_b in
+    select * from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired')
+    order by trip_instance_id
+  loop
+    select i.id, i.status, i.departure_at, i.seats_offered, t.driver_id into v_inst
+      from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_b.trip_instance_id;
+
+    if v_b.status = 'pending_payment' and v_b.hold_expires_at > p_now then
+      v_ok := true;
+    else
+      v_ok := v_inst.status = 'scheduled' and v_inst.departure_at > p_now
+        and not exists (
+          select 1 from public.bookings o
+          where o.trip_instance_id = v_b.trip_instance_id and o.passenger_id = v_b.passenger_id and o.id <> v_b.id
+            and (o.status = 'confirmed' or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
+        )
+        and (
+          select count(*) from public.bookings o
+          where o.trip_instance_id = v_b.trip_instance_id and o.id <> v_b.id
+            and (o.status = 'confirmed' or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
+        ) < v_inst.seats_offered;
+    end if;
+
+    if v_ok then
+      -- A lapsed pending hold of the same passenger on this instance would trip the live-booking unique index.
+      update public.bookings set status = 'expired'
+        where trip_instance_id = v_b.trip_instance_id and passenger_id = v_b.passenger_id
+          and id <> v_b.id and status = 'pending_payment' and hold_expires_at <= p_now;
+      update public.bookings set status = 'confirmed' where id = v_b.id;
+      insert into public.ledger_entries (txn_id, account, driver_id, booking_id, payment_id, credit_kobo)
+        values (v_txn, 'driver_payable', v_inst.driver_id, v_b.id, v_pay.id, v_b.seat_price_kobo);
+      if v_b.booking_fee_kobo > 0 then
+        insert into public.ledger_entries (txn_id, account, booking_id, payment_id, credit_kobo)
+          values (v_txn, 'platform_fees', v_b.id, v_pay.id, v_b.booking_fee_kobo);
+      end if;
+      v_n_confirmed := v_n_confirmed + 1;
+    else
+      update public.bookings set status = 'refund_due' where id = v_b.id;
+      insert into public.ledger_entries (txn_id, account, booking_id, payment_id, credit_kobo)
+        values (v_txn, 'refund_payable', v_b.id, v_pay.id, v_b.seat_price_kobo + v_b.booking_fee_kobo);
+      v_n_refund := v_n_refund + 1;
+    end if;
+  end loop;
+
+  select coalesce(sum(debit_kobo), 0), coalesce(sum(credit_kobo), 0) into v_debits, v_credits
+    from public.ledger_entries where txn_id = v_txn;
+  if v_debits <> v_credits or v_debits <> v_pay.amount_kobo then
+    raise exception 'LEDGER_UNBALANCED';
+  end if;
+
+  if v_n_refund = 0 then return 'confirmed'; end if;
+  if v_n_confirmed = 0 then return 'refund_due'; end if;
+  return 'partially_refund_due';
+end;
+$$;
+revoke all on function public.confirm_payment(text, bigint, timestamptz) from public, anon, authenticated;
+grant execute on function public.confirm_payment(text, bigint, timestamptz) to service_role;
+
+-- Release the hold of a payment that failed (initialized -> failed). A no-op for any other state.
+create function public.mark_payment_failed(p_reference text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_pay public.payments;
+begin
+  select * into v_pay from public.payments where reference = p_reference for update;
+  if not found or v_pay.status <> 'initialized' then return; end if;
+  update public.payments set status = 'failed', failure_reason = 'provider_failed' where id = v_pay.id;
+  update public.bookings set status = 'payment_failed'
+    where payment_id = v_pay.id and status in ('pending_payment', 'expired');
+end;
+$$;
+revoke all on function public.mark_payment_failed(text) from public, anon, authenticated;
+grant execute on function public.mark_payment_failed(text) to service_role;

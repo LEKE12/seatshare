@@ -262,6 +262,87 @@ export type Database = {
           },
         ];
       };
+      fake_payment_charges: {
+        Row: {
+          amount_kobo: number;
+          created_at: string;
+          reference: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          created_at?: string;
+          reference: string;
+          status: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          created_at?: string;
+          reference?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      ledger_entries: {
+        Row: {
+          account: string;
+          booking_id: string | null;
+          created_at: string;
+          credit_kobo: number;
+          debit_kobo: number;
+          driver_id: string | null;
+          id: string;
+          payment_id: string;
+          txn_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account: string;
+          booking_id?: string | null;
+          created_at?: string;
+          credit_kobo?: number;
+          debit_kobo?: number;
+          driver_id?: string | null;
+          id?: string;
+          payment_id: string;
+          txn_id: string;
+        };
+        Update: {
+          account?: string;
+          booking_id?: string | null;
+          created_at?: string;
+          credit_kobo?: number;
+          debit_kobo?: number;
+          driver_id?: string | null;
+          id?: string;
+          payment_id?: string;
+          txn_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ledger_entries_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_payment_id_fkey";
+            columns: ["payment_id"];
+            isOneToOne: false;
+            referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       payments: {
         Row: {
           amount_kobo: number;
@@ -590,6 +671,14 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      confirm_payment: {
+        Args: {
+          p_now: string;
+          p_paid_amount_kobo: number;
+          p_reference: string;
+        };
+        Returns: string;
+      };
       create_booking_hold: {
         Args: {
           p_hold_minutes: number;
@@ -631,6 +720,10 @@ export type Database = {
       };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      mark_payment_failed: {
+        Args: { p_reference: string };
+        Returns: undefined;
+      };
       post_trip: { Args: { payload: Json }; Returns: string };
       search_trips: {
         Args: {

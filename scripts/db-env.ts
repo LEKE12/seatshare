@@ -19,11 +19,12 @@ const service = status.SERVICE_ROLE_KEY;
 if (!url || !anon || !service) throw new Error('Could not read API_URL/ANON_KEY/SERVICE_ROLE_KEY from `supabase status`. Is the stack running?');
 
 // Keep an existing secret so stored hashes stay valid across re-runs.
-function existingSecret(): string | undefined {
+function existingSecret(name: string): string | undefined {
   if (!existsSync('.env.local')) return undefined;
-  return readFileSync('.env.local', 'utf8').match(/^NIN_HASH_SECRET=(.+)$/m)?.[1];
+  return readFileSync('.env.local', 'utf8').match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
 }
-const ninSecret = existingSecret() ?? randomBytes(32).toString('hex');
+const ninSecret = existingSecret('NIN_HASH_SECRET') ?? randomBytes(32).toString('hex');
+const paymentSecret = existingSecret('PAYMENT_SECRET_KEY') ?? randomBytes(32).toString('hex');
 
 const app = [
   `NEXT_PUBLIC_SUPABASE_URL=${url}`,
@@ -32,6 +33,8 @@ const app = [
   `NIN_HASH_SECRET=${ninSecret}`,
   'IDENTITY_PROVIDER=fake',
   'BANK_RESOLVER=fake',
+  'PAYMENT_PROVIDER=fake',
+  `PAYMENT_SECRET_KEY=${paymentSecret}`,
   '',
 ].join('\n');
 

@@ -49,6 +49,8 @@ export async function startBooking(
     });
     return { ok: true, reference, authorizationUrl };
   } catch {
+    // The provider could not start the charge: release the hold so the seat is not stuck for 15 minutes.
+    await db.rpc('mark_payment_failed', { p_reference: reference });
     return { ok: false, message: GENERIC };
   }
 }

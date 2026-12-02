@@ -1,0 +1,54 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requireUser } from '@/lib/auth/guards';
+import { createAdminSupabase } from '@/lib/supabase/admin';
+import { formatNaira } from '@/lib/money';
+import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { confirmPayment } from '@/features/booking/confirm-payment';
+import { getPaymentProvider } from '@/features/booking/payments/get-provider';
+
+export default async function ReturnPage({ searchParams }: { searchParams: Promise<{ reference?: string }> }) {
+  const { userId } = await requireUser();
+  const reference = String((await searchParams).reference ?? '');
+  const db = createAdminSupabase();
+  const { data: pay } = await db.from('payments').select('id, passenger_id').eq('reference', reference).maybeSingle();
+  if (!pay || pay.passenger_id !== userId) notFound();
+
+  await confirmPayment({ db, payments: getPaymentProvider(db) }, reference); // idempotent
+  const { data: payment } = await db.from('payments').select('status').eq('id', pay.id).single();
+  const { data: rows } = await db
+    .from('bookings')
+    .select('id, status, seat_price_kobo, booking_fee_kobo, trip_instances(departure_at)')
+    .eq('payment_id', pay.id);
+  const bookings = rows ?? [];
+  const confirmed = bookings.filter((b) => b.status === 'confirmed');
+  const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) + Number(b.booking_fee_kobo), 0);
+
+  return (
+    <main className="mx-auto w-full max-w-md p-6">
+      <h1 className="text-2xl font-semibold">Your payment</h1>
+      {payment?.status === 'failed' && <p role="alert" className="mt-4 text-red-700">Payment failed — no money was taken.</p>}
+      {payment?.status === 'initialized' && (
+        <p className="mt-4">
+          Waiting for payment confirmation…{' '}
+          <Link href={`/bookings/return?reference=${encodeURIComponent(reference)}`} className="underline">Refresh</Link>
+        </p>
+      )}
+      {payment?.status === 'success' && confirmed.length > 0 && (
+        <>
+          <p className="mt-4">Your rides are confirmed.</p>
+          <ul className="mt-2 space-y-1">
+            {confirmed.map((b) => {
+              const at = new Date((b.trip_instances as unknown as { departure_at: string }).departure_at);
+              return <li key={b.id}>{lagosDate(at)} {lagosTime(at)}</li>;
+            })}
+          </ul>
+        </>
+      )}
+      {refund > 0 && (
+        <p className="mt-4">Some rides filled up before your payment arrived; {formatNaira(refund)} will be refunded.</p>
+      )}
+      <Link href="/bookings" className="mt-6 block underline">My bookings</Link>
+    </main>
+  );
+}

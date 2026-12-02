@@ -9,6 +9,7 @@ const schema = z.object({
   BANK_RESOLVER: z.enum(['fake']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake']).default('fake'),
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  PAYMENT_SECRET_KEY: z.string().min(16),
   APP_URL: z.string().url().default('http://localhost:3000'),
 });
 
@@ -24,6 +25,7 @@ const parsed = schema.safeParse({
   BANK_RESOLVER: process.env.BANK_RESOLVER,
   MAPS_PROVIDER: process.env.MAPS_PROVIDER,
   PAYMENT_PROVIDER: process.env.PAYMENT_PROVIDER,
+  PAYMENT_SECRET_KEY: process.env.PAYMENT_SECRET_KEY,
   APP_URL: process.env.APP_URL,
 });
 
