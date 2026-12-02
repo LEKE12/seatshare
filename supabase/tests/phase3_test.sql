@@ -1,5 +1,5 @@
 begin;
-select plan(93 + 21 + 4);
+select plan(93 + 21 + 4 + 2);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -370,6 +370,15 @@ update public.profiles set is_admin = true, status = 'paused' where id = '000000
 select is(public._is_active_admin('00000000-0000-0000-0000-0000000003a3'), false, 'a paused admin is not an active admin');
 select throws_ok($$select public.set_user_status('00000000-0000-0000-0000-0000000003a3', '00000000-0000-0000-0000-0000000003a1', 'pause', 'x', now())$$,
   'P0001', 'NOT_ADMIN', 'a paused admin cannot moderate');
+
+-- Final review fixes (20261220000015).
+select ok(not has_function_privilege('anon', 'public._cancel_paused_driver_instances(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._cancel_paused_driver_instances(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._cancel_paused_driver_instances(uuid, timestamptz)', 'execute'),
+  '_cancel_paused_driver_instances is service_role only');
+select ok(exists (select 1 from pg_constraint where conname = 'trip_instances_cancel_reason_check'
+  and pg_get_constraintdef(oid) like '%driver_paused%' and pg_get_constraintdef(oid) like '%lapsed%'),
+  'trip_instances.cancel_reason allows only known reasons, including driver_paused and lapsed');
 
 select * from finish();
 rollback;

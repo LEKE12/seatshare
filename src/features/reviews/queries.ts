@@ -40,7 +40,9 @@ export async function getRideReviewState(
       (count ?? 0) === 0 &&
       now.getTime() <= ended + policy.ratingWindowDays * 86_400_000,
     canReportProblem:
-      (b.status === "completed" || b.status === "not_boarded") &&
+      (b.status === "completed" ||
+        b.status === "not_boarded" ||
+        b.status === "no_show") &&
       b.released_at === null &&
       b.disputed_at === null &&
       b.dispute_resolved_at === null &&

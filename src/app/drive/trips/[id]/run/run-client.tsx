@@ -103,7 +103,7 @@ export function RunClient({
         });
       },
       () => setMessage('Allow location to check in at the stop.'),
-      { enableHighAccuracy: true },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
     );
   }
   function noShow(bookingId: string) {

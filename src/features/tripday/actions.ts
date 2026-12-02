@@ -21,11 +21,13 @@ export async function startTripAction(
   return startTrip({ db, notifier: getNotifier(db) }, userId, instanceId);
 }
 
+// A paused driver may still finish a trip already in progress (board, check in, no-show, drop off, end, location);
+// starting one needs an active account.
 export async function updateLocationAction(
   instanceId: string,
   p: { lat: number; lng: number; accuracyM: number },
 ): Promise<{ ok: boolean }> {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   return updateLocation({ db: createAdminSupabase() }, userId, instanceId, p);
 }
 
@@ -36,7 +38,7 @@ export async function boardPassengerAction(
   | { ok: true; passenger: string; bookingId: string }
   | { ok: false; message: string }
 > {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   return boardPassenger(
     { db: createAdminSupabase() },
     userId,
@@ -50,21 +52,21 @@ export async function arriveAtStopAction(
   position: number,
   at: { lat: number; lng: number },
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   return arriveAtStop({ db: createAdminSupabase() }, userId, instanceId, position, at);
 }
 
 export async function markNoShowAction(
   bookingId: string,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   return markNoShow({ db: createAdminSupabase() }, userId, bookingId);
 }
 
 export async function dropOffAction(
   bookingId: string,
 ): Promise<{ ok: boolean; ended?: boolean }> {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   const db = createAdminSupabase();
   return dropOff({ db, notifier: getNotifier(db) }, userId, bookingId);
 }
@@ -75,7 +77,7 @@ export async function endTripAction(
   | { ok: true; completed: number; notBoarded: number }
   | { ok: false; message: string }
 > {
-  const { userId } = await requireActive();
+  const { userId } = await requireActiveOrPaused();
   const db = createAdminSupabase();
   return endTrip({ db, notifier: getNotifier(db) }, userId, instanceId);
 }

@@ -17,6 +17,9 @@ import { driverNoShowsJob } from "@/features/jobs/driver-no-shows";
 import { autoEndJob } from "@/features/jobs/auto-end";
 import { unconfirmedJob } from "@/features/jobs/unconfirmed";
 import { JOBS } from "@/features/jobs/run";
+import { reportProblem } from "@/features/reviews/reports";
+import { decideRequest } from "@/features/requests/requests";
+import { updateLocation } from "@/features/tripday/location";
 import { deleteUserAndData } from "../../scripts/delete-user-core";
 
 const db = createClient<Database>(
@@ -488,5 +491,144 @@ describe("jobs", () => {
     expect(names).toEqual(
       expect.arrayContaining(["driver-no-shows", "auto-end", "unconfirmed"]),
     );
+  });
+});
+
+describe("final review fixes", () => {
+  async function ledgerBalanced(bookingId: string) {
+    const { data: rows } = await db
+      .from("ledger_entries")
+      .select("txn_id")
+      .eq("booking_id", bookingId);
+    const txns = [...new Set((rows ?? []).map((r) => r.txn_id))];
+    const { data: all } = await db
+      .from("ledger_entries")
+      .select("debit_kobo, credit_kobo")
+      .in("txn_id", txns);
+    return (all ?? []).reduce(
+      (a, r) => a + Number(r.debit_kobo) - Number(r.credit_kobo),
+      0,
+    );
+  }
+
+  it("FI2: the no-show job refunds a paused driver's passengers without a strike or fee", async () => {
+    const s = await setup(1);
+    const { data: b } = await db
+      .from("bookings")
+      .select("seat_price_kobo, booking_fee_kobo")
+      .eq("id", s.passengers[0].bookingId)
+      .single();
+    await db.from("profiles").update({ status: "paused" }).eq("id", s.driver);
+    expect(await driverNoShowsJob.run(jobDeps(), at(s.dep, 61))).toBeGreaterThanOrEqual(1);
+    expect((await instances(s.tripId))[0].status).toBe("cancelled");
+    expect(await bookingStatus(s.passengers[0].bookingId)).toBe("cancelled_by_driver");
+    expect(await refundPayable(s.passengers[0].bookingId)).toBe(
+      Number(b!.seat_price_kobo) + Number(b!.booking_fee_kobo),
+    );
+    const { data: strikes } = await db
+      .from("driver_strikes")
+      .select("tier")
+      .eq("driver_id", s.driver);
+    expect(strikes).toEqual([]);
+    const { data: av } = await db
+      .from("ledger_entries")
+      .select("id")
+      .eq("driver_id", s.driver)
+      .eq("account", "driver_available");
+    expect(av).toEqual([]);
+  });
+
+  it("FI2: a paused driver can still check in, drop off and end an in-progress trip", async () => {
+    const s = await setup(2);
+    await startAndBoard(s, [0, 1]);
+    await db.from("profiles").update({ status: "paused" }).eq("id", s.driver);
+    const xy = await stopXY(s.tripId, 0);
+    expect(await arriveAtStop(deps(at(s.dep, 5)), s.driver, s.inst.id, 0, xy)).toEqual({ ok: true });
+    expect(
+      await dropOff(deps(at(s.dep, 20)), s.driver, s.passengers[0].bookingId),
+    ).toMatchObject({ ok: true, ended: false });
+    expect(await endTrip(deps(at(s.dep, 30)), s.driver, s.inst.id)).toEqual({
+      ok: true,
+      completed: 2,
+      notBoarded: 0,
+    });
+    expect((await instances(s.tripId))[0].status).toBe("completed");
+  });
+
+  it("Minor 2: a passenger marked no-show can report a problem", async () => {
+    const s = await setup(2);
+    await startAndBoard(s, [1]);
+    const xy = await stopXY(s.tripId, 0);
+    await arriveAtStop(deps(at(s.dep, 10)), s.driver, s.inst.id, 0, xy);
+    expect(
+      await markNoShow(deps(at(s.dep, 15)), s.driver, s.passengers[0].bookingId),
+    ).toEqual({ ok: true });
+    await endTrip(deps(at(s.dep, 30)), s.driver, s.inst.id);
+    const r = await reportProblem(
+      deps(at(s.dep, 40)),
+      s.passengers[0].id,
+      s.passengers[0].bookingId,
+      "I was at the stop, the driver never came",
+    );
+    expect(r).toEqual({ ok: true });
+    const { data: bk } = await db
+      .from("bookings")
+      .select("disputed_at")
+      .eq("id", s.passengers[0].bookingId)
+      .single();
+    expect(bk!.disputed_at).not.toBeNull();
+  });
+
+  it("Minor 3: a request stays answerable after the driver starts early", async () => {
+    const driver = await makeUser({ driver: true });
+    const tripId = await post(driver, { bookingMode: "approve" });
+    const [inst] = await instances(tripId);
+    const dep = new Date(inst.departure_at);
+    const p = await makeUser();
+    const { bookings, paymentId } = await pay(p, inst.id, "day", at(dep, -40));
+    expect(bookings[0].status).toBe("requested");
+    expect((await startTrip(deps(at(dep, -30)), driver, inst.id)).ok).toBe(true);
+    expect(
+      await decideRequest(deps(at(dep, -20)), driver, paymentId, true),
+    ).toEqual({ ok: true, count: 1 });
+    expect(await bookingStatus(bookings[0].id)).toBe("confirmed");
+  });
+
+  it("Minor 7: the last driver position is deleted when the trip ends", async () => {
+    const s = await setup(1);
+    await startAndBoard(s, [0]);
+    const xy = await stopXY(s.tripId, 0);
+    expect(
+      await updateLocation({ db, now: () => at(s.dep, 5) }, s.driver, s.inst.id, { ...xy, accuracyM: 10 }),
+    ).toEqual({ ok: true });
+    const { data: before } = await db
+      .from("instance_locations")
+      .select("instance_id")
+      .eq("instance_id", s.inst.id);
+    expect(before).toHaveLength(1);
+    await endTrip(deps(at(s.dep, 30)), s.driver, s.inst.id);
+    const { data: after } = await db
+      .from("instance_locations")
+      .select("instance_id")
+      .eq("instance_id", s.inst.id);
+    expect(after).toEqual([]);
+  });
+
+  it("Task 8 M1: release_booking refuses before the release time even when called directly", async () => {
+    const s = await setup(1);
+    await startAndBoard(s, [0]);
+    await endTrip(deps(at(s.dep, 30)), s.driver, s.inst.id);
+    const early = await db.rpc("release_booking", {
+      p_booking: s.passengers[0].bookingId,
+      p_now: at(s.dep, 31).toISOString(),
+    });
+    expect(early.error).toBeNull();
+    expect(Number(early.data)).toBe(0);
+    const late = await db.rpc("release_booking", {
+      p_booking: s.passengers[0].bookingId,
+      p_now: at(s.dep, 150).toISOString(),
+    });
+    expect(Number(late.data)).toBeGreaterThan(0);
+    expect(await ledgerBalanced(s.passengers[0].bookingId)).toBe(0);
   });
 });

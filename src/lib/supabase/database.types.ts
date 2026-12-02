@@ -1751,6 +1751,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      _cancel_paused_driver_instances: {
+        Args: { p_driver: string; p_now: string };
+        Returns: Json;
+      };
       _end_instance: {
         Args: { p_instance: string; p_now: string };
         Returns: Json;

@@ -37,7 +37,9 @@ export default async function CancelBookingPage({
     if (b.status === 'requested') return Number(b.seat_price_kobo) + Number(b.booking_fee_kobo);
     return passengerRefundKobo(Number(b.seat_price_kobo), passengerTier((dep.getTime() - now.getTime()) / 3_600_000, policy), policy);
   };
-  const eligible = (b: Row) => ['requested', 'confirmed'].includes(b.status) && b.trip_instances.status === 'scheduled';
+  // After departure the booking can't be cancelled (the driver no-show and dispute flows own it).
+  const eligible = (b: Row) =>
+    ['requested', 'confirmed'].includes(b.status) && b.trip_instances.status === 'scheduled' && new Date(b.trip_instances.departure_at) > now;
 
   let rows: Row[] = [booking];
   if (all === '1') {

@@ -84,7 +84,7 @@ export async function listRequestsOfPayment(db: SupabaseClient, passengerId: str
 /** Requests the driver has not answered yet. */
 export async function listWaitingRequests(db: SupabaseClient, passengerId: string, now: Date = new Date()): Promise<MyBooking[]> {
   const all = await listMyBookings(db, passengerId, ['requested']);
-  return all.filter((b) => b.expiresAt === null || b.expiresAt > now);
+  return all.filter((b) => (b.expiresAt === null || b.expiresAt > now) && b.departureAt > now);
 }
 
 export type PendingRefunds = {

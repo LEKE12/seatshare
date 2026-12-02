@@ -101,7 +101,19 @@ async function driveTransfer(
     p_now: now.toISOString(),
   });
   if (fe) throw new Error(fe.message);
-  if (!ok) return { ok: false, message: r.reason ?? "Transfer failed" };
+  if (!ok) {
+    try {
+      await notify(deps, p.driverId, {
+        kind: "payout_failed",
+        title: "Payout failed",
+        body: `We couldn't send ${formatNaira(p.amount)} to your bank account. It stays in your balance; check your bank details.`,
+        url: "/drive/earnings",
+      });
+    } catch (e) {
+      console.error("payout_failed notification failed:", e);
+    }
+    return { ok: false, message: r.reason ?? "Transfer failed" };
+  }
   try {
     await notify(deps, p.driverId, {
       kind: "payout_sent",

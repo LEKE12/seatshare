@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireActive } from '@/lib/auth/guards';
+import { requireActiveOrPaused } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getRunView } from '@/features/tripday/queries';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
 export default async function RunPage({
   params, searchParams,
 }: { params: Promise<{ id: string }>; searchParams: Promise<{ i?: string }> }) {
-  const { userId } = await requireActive();
+  // A paused driver can still finish a trip in progress; starting one is refused by startTripAction.
+  const { userId } = await requireActiveOrPaused();
   const { id } = await params;
   const sp = await searchParams;
   const view = await getRunView(createAdminSupabase(), userId, id, sp.i ?? null, new Date());

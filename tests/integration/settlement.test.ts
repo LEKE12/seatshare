@@ -449,6 +449,13 @@ describe("payouts", () => {
     expect(ps[0].failure_reason).toBeTruthy();
     expect(await available(d)).toBe(150000);
     expect(await bal({ driver_id: d }, "transfers_in_transit")).toBe(0);
+    // Task 8 M5: the driver is told the payout failed
+    const { data: pf } = await db
+      .from("notifications")
+      .select("kind")
+      .eq("user_id", d)
+      .eq("kind", "payout_failed");
+    expect(pf).toHaveLength(1);
     // the job does not loop on a failed payout
     await runJobs(jobDeps(), at(NOW, 5), [payoutsJob]);
     expect(await payoutsOf(d)).toHaveLength(1);

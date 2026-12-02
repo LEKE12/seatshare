@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Notifier } from "@/features/notify/notifier";
 import { notify } from "@/features/notify/notify";
-import { notifyRemovedDriverPassengers } from "@/features/cancel/notify-removed";
+import {
+  notifyDriverGonePassengers,
+  notifyRemovedDriverPassengers,
+  type DriverGoneRefund,
+} from "@/features/cancel/notify-removed";
 import { assertAdmin, NotAdminError } from "./review";
 
 export type UserAction = "warn" | "pause" | "remove" | "reactivate";
@@ -17,6 +21,7 @@ export const ADMIN_TARGET = "Admins can't be changed here.";
 /**
  * Admin moderation of one user. The status change, trip stop (remove) and admin_audit_log row happen in one SQL transaction
  * (set_user_status), which also refuses self and admin targets. Notifications follow, best effort.
+ * `pause` cancels the user's scheduled departures with live bookings (full refunds) and tells those passengers.
  * `remove` keeps the profile name, clears is_admin, stops future trips with full refunds and tells the passengers.
  */
 export async function setUserStatus(
@@ -45,7 +50,7 @@ export async function setUserStatus(
     .slice(0, 500);
   if (action === "warn" && !deps.notifier) return { ok: false };
 
-  const { error } = await db.rpc("set_user_status", {
+  const { data, error } = await db.rpc("set_user_status", {
     p_admin: adminId,
     p_user: userId,
     p_action: action,
@@ -65,6 +70,9 @@ export async function setUserStatus(
         body: text || "Please follow the SeatShare community rules.",
         url: "/profile",
       });
+    } else if (action === "pause" && deps.notifier) {
+      const cancelled = ((data as { cancelled?: Array<{ refunds: DriverGoneRefund[] }> } | null)?.cancelled ?? []);
+      await notifyDriverGonePassengers(db, deps.notifier, cancelled.flatMap((c) => c.refunds));
     } else if (action === "remove" && deps.notifier) {
       await notifyRemovedDriverPassengers(db, deps.notifier, userId, now);
     }

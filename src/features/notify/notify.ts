@@ -14,6 +14,7 @@ export type NotifyKind =
   | "reminder"
   | "refund_sent"
   | "payout_sent"
+  | "payout_failed"
   | "strike"
   | "account_paused"
   | "rate_trip"

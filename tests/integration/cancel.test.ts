@@ -14,6 +14,9 @@ import {
   cancelBookingAsPassenger, cancelInstanceAsDriver, cancelRemainingAsPassenger, stopTripAsDriver,
 } from '@/features/cancel/cancel';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
+import { driverNoShowsJob } from '@/features/jobs/driver-no-shows';
+import { releaseJob } from '@/features/jobs/release';
+import { setUserStatus } from '@/features/admin/users';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -265,12 +268,14 @@ describe('driver cancel', () => {
     expect(await status(b.id)).toBe('cancelled_by_passenger');
   });
 
-  it('a passenger who got a full refund is not refunded again', async () => {
+  it('a passenger who got the full seat back also gets the kept fee back when the driver cancels later (Minor 1)', async () => {
     const { driver, inst, passenger, b, seat } = await single();
     await cancelBookingAsPassenger(depsAt(before(13)), passenger, b.id);
-    await cancelInstanceAsDriver(depsAt(before(5)), driver, inst.id);
-    expect(await balance('refund_payable', b.id)).toBe(seat);
     expect(await balance('platform_fees', b.id)).toBe(FEE);
+    await cancelInstanceAsDriver(depsAt(before(5)), driver, inst.id);
+    expect(await balance('refund_payable', b.id)).toBe(seat + FEE);
+    expect(await balance('platform_fees', b.id)).toBe(0);
+    expect(await balance('driver_payable', b.id)).toBe(0);
     expect(await strikesOf(driver)).toEqual([]); // no live passengers
   });
 
@@ -378,5 +383,133 @@ describe('search ordering', () => {
     if (!res.ok) return;
     const order = res.results.map((x) => x.tripId).filter((t) => t === struckTrip || t === cleanTrip);
     expect(order).toEqual([cleanTrip, struckTrip]);
+  });
+});
+
+describe('final review fixes', () => {
+  const MIN = 60_000;
+  const jobDeps = () => ({ db, notifier: new FakeNotifier(db), payments });
+  async function driverAvailable(driver: string) {
+    const { data } = await db.from('ledger_entries').select('debit_kobo, credit_kobo').eq('account', 'driver_available').eq('driver_id', driver);
+    return (data ?? []).reduce((a, r) => a + Number(r.credit_kobo) - Number(r.debit_kobo), 0);
+  }
+  async function unbalancedTxns(bookingIds: string[], driver: string) {
+    const { data: a } = await db.from('ledger_entries').select('txn_id').in('booking_id', bookingIds);
+    const { data: c } = await db.from('ledger_entries').select('txn_id').eq('driver_id', driver);
+    const txns = [...new Set([...(a ?? []), ...(c ?? [])].map((r) => r.txn_id))];
+    const { data: all } = await db.from('ledger_entries').select('txn_id, debit_kobo, credit_kobo').in('txn_id', txns);
+    const sums = new Map<string, number>();
+    for (const r of all ?? []) sums.set(r.txn_id, (sums.get(r.txn_id) ?? 0) + Number(r.debit_kobo) - Number(r.credit_kobo));
+    return [...sums.values()].filter((v) => v !== 0).length;
+  }
+  async function instanceState(id: string) {
+    const { data } = await db.from('trip_instances').select('status, cancel_reason').eq('id', id).single();
+    return data!;
+  }
+  async function makeAdmin() {
+    const id = await makeUser();
+    await db.from('profiles').update({ is_admin: true }).eq('id', id);
+    return id;
+  }
+
+  it('FI1: a half-tier cancel on a trip the driver never runs lapses, and the kept share is released to the driver', async () => {
+    const { driver, inst, passenger, b, seat } = await single();
+    expect(await cancelBookingAsPassenger(depsAt(before(6)), passenger, b.id)).toMatchObject({ ok: true });
+    const kept = seat - Math.floor(seat / 2);
+    expect(await balance('driver_payable', b.id)).toBe(kept);
+    const jobAt = new Date(DEP.getTime() + 61 * MIN);
+    await driverNoShowsJob.run(jobDeps(), new Date(DEP.getTime() + 59 * MIN));
+    expect(await instanceState(inst.id)).toEqual({ status: 'scheduled', cancel_reason: null });
+    await driverNoShowsJob.run(jobDeps(), jobAt);
+    expect(await instanceState(inst.id)).toEqual({ status: 'cancelled', cancel_reason: 'lapsed' });
+    expect(await status(b.id)).toBe('cancelled_by_passenger');
+    await releaseJob.run(jobDeps(), new Date(jobAt.getTime() + 119 * MIN));
+    expect(await balance('driver_payable', b.id)).toBe(kept);
+    await releaseJob.run(jobDeps(), new Date(jobAt.getTime() + 120 * MIN));
+    expect(await balance('driver_payable', b.id)).toBe(0);
+    expect(await driverAvailable(driver)).toBe(kept);
+    expect(await balance('refund_payable', b.id)).toBe(seat - kept);
+    expect(await strikesOf(driver)).toEqual([]);
+    expect(await unbalancedTxns([b.id], driver)).toBe(0);
+    const { data: n } = await db.from('notifications').select('kind').eq('user_id', driver).in('kind', ['strike', 'account_paused']);
+    expect(n).toEqual([]);
+  });
+
+  it('M-A: a passenger cannot cancel after departure', async () => {
+    const { passenger, b, seat } = await single();
+    expect(await cancelBookingAsPassenger(depsAt(new Date(DEP.getTime() + MIN)), passenger, b.id))
+      .toEqual({ ok: false, message: "This booking can't be cancelled." });
+    expect(await status(b.id)).toBe('confirmed');
+    expect(await balance('driver_payable', b.id)).toBe(seat);
+    expect(await balance('refund_payable', b.id)).toBe(0);
+  });
+
+  it("FI2: the third strike pauses the driver and cancels their other booked instances with full refunds, no extra strike", async () => {
+    const driver = await makeUser({ driver: true });
+    const tripId = await post(driver, weekdays);
+    const days = (await instances(tripId)).filter((i) => i.departure_at >= '2026-12-07T00:00:00Z');
+    for (let k = 0; k < 3; k += 1) await paid(await makeUser(), days[k].id);
+    const later = await makeUser();
+    const { bookings: [lb] } = await paid(later, days[3].id);
+    for (let k = 0; k < 3; k += 1) {
+      const r = await cancelInstanceAsDriver(depsAt(before(5, new Date(days[k].departure_at))), driver, days[k].id);
+      expect(r.ok).toBe(true);
+    }
+    const { data: prof } = await db.from('profiles').select('status').eq('id', driver).single();
+    expect(prof!.status).toBe('paused');
+    expect(await instanceState(days[3].id)).toEqual({ status: 'cancelled', cancel_reason: 'driver_paused' });
+    expect(await instanceState(days[4].id)).toEqual({ status: 'scheduled', cancel_reason: null }); // nobody booked
+    expect(await status(lb.id)).toBe('cancelled_by_driver');
+    expect(await balance('refund_payable', lb.id)).toBe(Number(lb.seat_price_kobo) + FEE);
+    expect(await balance('driver_payable', lb.id)).toBe(0);
+    expect(await strikesOf(driver)).toHaveLength(3);
+    const { data: n } = await db.from('notifications').select('kind, body').eq('user_id', later);
+    expect(n!.filter((x) => x.kind === 'trip_cancelled')).toHaveLength(1);
+    expect(n!.find((x) => x.kind === 'trip_cancelled')!.body).toContain('back');
+  });
+
+  it('FI2: an admin pause cancels every booked scheduled instance (past departure too) with full refunds and notifies', async () => {
+    const admin = await makeAdmin();
+    const driver = await makeUser({ driver: true });
+    const tripId = await post(driver, weekdays);
+    const days = (await instances(tripId)).filter((i) => i.departure_at >= '2026-12-07T00:00:00Z');
+    const p1 = await makeUser();
+    const p2 = await makeUser();
+    const { bookings: [b1] } = await paid(p1, days[0].id);
+    const { bookings: [b2] } = await paid(p2, days[1].id);
+    const now = new Date(new Date(days[0].departure_at).getTime() + 10 * MIN); // day 0 departed, never started
+    expect(await setUserStatus({ db, notifier: new FakeNotifier(db), now: () => now }, admin, driver, 'pause', 'review')).toEqual({ ok: true });
+    for (const d of [days[0], days[1]]) expect(await instanceState(d.id)).toEqual({ status: 'cancelled', cancel_reason: 'driver_paused' });
+    expect(await instanceState(days[2].id)).toEqual({ status: 'scheduled', cancel_reason: null });
+    for (const b of [b1, b2]) {
+      expect(await status(b.id)).toBe('cancelled_by_driver');
+      expect(await balance('refund_payable', b.id)).toBe(Number(b.seat_price_kobo) + FEE);
+    }
+    expect(await strikesOf(driver)).toEqual([]);
+    expect(await unbalancedTxns([b1.id, b2.id], driver)).toBe(0);
+    for (const p of [p1, p2]) {
+      const { data: n } = await db.from('notifications').select('kind').eq('user_id', p).eq('kind', 'trip_cancelled');
+      expect(n).toHaveLength(1);
+    }
+  });
+
+  it('FI2: removing a driver also cancels a scheduled instance already past departure', async () => {
+    const { driver, inst, b, seat } = await single();
+    const { error } = await db.rpc('anonymise_user', { p_user: driver, p_now: new Date(DEP.getTime() + 10 * MIN).toISOString() });
+    expect(error).toBeNull();
+    expect(await instanceState(inst.id)).toEqual({ status: 'cancelled', cancel_reason: 'driver_removed' });
+    expect(await balance('refund_payable', b.id)).toBe(seat + FEE);
+    expect(await strikesOf(driver)).toEqual([]);
+  });
+
+  it("Minor 6: anonymising a user deletes their notifications", async () => {
+    const { driver, inst } = await single();
+    await cancelInstanceAsDriver(depsAt(before(5)), driver, inst.id); // a strike notification for the driver
+    const { data: n0 } = await db.from('notifications').select('id').eq('user_id', driver);
+    expect(n0!.length).toBeGreaterThan(0);
+    const { error } = await db.rpc('anonymise_user', { p_user: driver, p_now: NOW.toISOString() });
+    expect(error).toBeNull();
+    const { data: n1 } = await db.from('notifications').select('id').eq('user_id', driver);
+    expect(n1).toEqual([]);
   });
 });
