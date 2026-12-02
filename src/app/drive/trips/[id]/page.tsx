@@ -4,6 +4,7 @@ import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { messageForCode } from '@/features/cancel/messages';
+import { openDriverChatAction } from '@/features/tripday/actions';
 import { cancelInstanceAction, stopTripAction } from '@/features/cancel/actions';
 import { getDriverTripDetail } from '@/features/trips/queries';
 
@@ -48,10 +49,15 @@ export default async function DriverTripPage({
                     {p.conversationId && (
                       <Link href={`/messages/${p.conversationId}`} className="text-sm underline">Open conversation</Link>
                     )}
+                    <form action={openDriverChatAction}>
+                      <input type="hidden" name="booking" value={p.bookingId} />
+                      <button type="submit" className="text-sm underline">Message</button>
+                    </form>
                   </li>
                 ))}
               </ul>
             )}
+            <Link href={`/drive/trips/${trip.id}/run?i=${i.id}`} className="mt-2 block text-sm underline">Run this trip</Link>
             <form action={cancelInstanceAction} className="mt-2">
               <input type="hidden" name="trip" value={trip.id} />
               <input type="hidden" name="instance" value={i.id} />

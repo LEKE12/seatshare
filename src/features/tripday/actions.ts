@@ -1,0 +1,66 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { requireActive } from "@/lib/auth/guards";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+import { getNotifier } from "@/features/notify/get-notifier";
+import { codeForMessage } from "@/features/chat/messages";
+import { openDriverConversation } from "@/features/chat/chat";
+import { startTrip } from "./start";
+import { updateLocation } from "./location";
+import { boardPassenger } from "./boarding";
+import { sendQuickMessage } from "./quick-messages";
+
+export async function startTripAction(
+  instanceId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { userId } = await requireActive();
+  const db = createAdminSupabase();
+  return startTrip({ db, notifier: getNotifier(db) }, userId, instanceId);
+}
+
+export async function updateLocationAction(
+  instanceId: string,
+  p: { lat: number; lng: number; accuracyM: number },
+): Promise<{ ok: boolean }> {
+  const { userId } = await requireActive();
+  return updateLocation({ db: createAdminSupabase() }, userId, instanceId, p);
+}
+
+export async function boardPassengerAction(
+  instanceId: string,
+  code: string,
+): Promise<{ ok: true; passenger: string } | { ok: false; message: string }> {
+  const { userId } = await requireActive();
+  return boardPassenger(
+    { db: createAdminSupabase() },
+    userId,
+    instanceId,
+    code,
+  );
+}
+
+export async function sendQuickMessageAction(
+  bookingId: string,
+  text: string,
+): Promise<{ ok: boolean }> {
+  const { userId } = await requireActive();
+  return sendQuickMessage(
+    { db: createAdminSupabase() },
+    userId,
+    bookingId,
+    text,
+  );
+}
+
+/** "Message" button on the driver's trip page: opens the thread with a booked passenger. */
+export async function openDriverChatAction(formData: FormData): Promise<void> {
+  const { userId } = await requireActive();
+  const r = await openDriverConversation(
+    createAdminSupabase(),
+    userId,
+    String(formData.get("booking") ?? ""),
+  );
+  if (!r.ok) redirect(`/messages?error=${codeForMessage(r.message)}`);
+  redirect(`/messages/${r.conversationId}`);
+}

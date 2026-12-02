@@ -70,6 +70,36 @@ export type Database = {
           },
         ];
       };
+      boarding_attempts: {
+        Row: {
+          attempted_at: string;
+          id: number;
+          instance_id: string;
+          ok: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempted_at: string;
+          id?: number;
+          instance_id: string;
+          ok: boolean;
+        };
+        Update: {
+          attempted_at?: string;
+          id?: number;
+          instance_id?: string;
+          ok?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "boarding_attempts_instance_id_fkey";
+            columns: ["instance_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       bookings: {
         Row: {
           boarded_at: string | null;
@@ -431,6 +461,39 @@ export type Database = {
           status?: string;
         };
         Relationships: [];
+      };
+      instance_locations: {
+        Row: {
+          accuracy_m: number | null;
+          instance_id: string;
+          lat: number;
+          lng: number;
+          recorded_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accuracy_m?: number | null;
+          instance_id: string;
+          lat: number;
+          lng: number;
+          recorded_at: string;
+        };
+        Update: {
+          accuracy_m?: number | null;
+          instance_id?: string;
+          lat?: number;
+          lng?: number;
+          recorded_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "instance_locations_instance_id_fkey";
+            columns: ["instance_id"];
+            isOneToOne: true;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       ledger_entries: {
         Row: {
@@ -814,6 +877,8 @@ export type Database = {
           departure_at: string;
           ended_at: string | null;
           id: string;
+          reminded_15_at: string | null;
+          reminded_60_at: string | null;
           seats_offered: number;
           started_at: string | null;
           status: string;
@@ -826,6 +891,8 @@ export type Database = {
           departure_at: string;
           ended_at?: string | null;
           id?: string;
+          reminded_15_at?: string | null;
+          reminded_60_at?: string | null;
           seats_offered: number;
           started_at?: string | null;
           status?: string;
@@ -837,6 +904,8 @@ export type Database = {
           departure_at?: string;
           ended_at?: string | null;
           id?: string;
+          reminded_15_at?: string | null;
+          reminded_60_at?: string | null;
           seats_offered?: number;
           started_at?: string | null;
           status?: string;
@@ -1034,6 +1103,15 @@ export type Database = {
         Args: { p_now: string; p_user: string };
         Returns: undefined;
       };
+      board_with_code: {
+        Args: {
+          p_code: string;
+          p_driver: string;
+          p_instance: string;
+          p_now: string;
+        };
+        Returns: Json;
+      };
       can_view_trip: {
         Args: { p_trip: string; p_user: string };
         Returns: boolean;
@@ -1060,6 +1138,28 @@ export type Database = {
           body: string;
           conversation_id: string;
           created_at: string;
+        }[];
+      };
+      claim_booking_reminders: {
+        Args: { p_kind: number; p_now: string };
+        Returns: {
+          r_booking: string;
+          r_code: string;
+          r_driver: string;
+          r_instance: string;
+          r_passenger: string;
+          r_pickup_at: string;
+          r_pickup_name: string;
+        }[];
+      };
+      claim_driver_reminders: {
+        Args: { p_kind: number; p_now: string };
+        Returns: {
+          r_departure_at: string;
+          r_driver: string;
+          r_first_stop: string;
+          r_instance: string;
+          r_passengers: number;
         }[];
       };
       confirm_payment: {
@@ -1127,6 +1227,18 @@ export type Database = {
         Returns: undefined;
       };
       post_trip: { Args: { payload: Json }; Returns: string };
+      record_location: {
+        Args: {
+          p_accuracy: number;
+          p_driver: string;
+          p_instance: string;
+          p_lat: number;
+          p_lng: number;
+          p_min_seconds: number;
+          p_now: string;
+        };
+        Returns: string;
+      };
       search_trips: {
         Args: {
           p_from_lat: number;
@@ -1160,9 +1272,23 @@ export type Database = {
           women_only: boolean;
         }[];
       };
+      start_instance: {
+        Args: { p_driver: string; p_instance: string; p_now: string };
+        Returns: undefined;
+      };
       stop_user_trips: {
         Args: { p_now: string; p_user: string };
         Returns: number;
+      };
+      trip_stops_xy: {
+        Args: { p_trip: string };
+        Returns: {
+          lat: number;
+          lng: number;
+          minutes_from_start: number;
+          stop_name: string;
+          stop_position: number;
+        }[];
       };
     };
     Enums: {

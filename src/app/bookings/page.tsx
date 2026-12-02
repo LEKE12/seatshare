@@ -19,6 +19,7 @@ function List({ items, cancellable = false, waiting = false }: { items: MyBookin
           {waiting && b.expiresAt && (
             <p className="text-sm text-amber-700">Waiting for the driver to accept — expires {lagosTime(b.expiresAt)}</p>
           )}
+          <Link href={`/rides/${b.id}`} className="mt-1 block text-sm underline">Trip day view</Link>
           <form action={openChatAction}>
             <input type="hidden" name="trip" value={b.tripId} />
             <button type="submit" className="mt-1 text-sm underline">Message driver</button>

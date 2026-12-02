@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PaymentProvider } from "@/features/booking/payments/provider";
 import type { Notifier } from "@/features/notify/notifier";
 import { expireRequestsJob } from "./expire-requests";
+import { remindersJob } from "./reminders";
 
 export type JobDeps = {
   db: SupabaseClient;
@@ -14,7 +15,7 @@ export type Job = {
 }; // returns items processed
 
 /** Later tasks append their jobs here, in run order. */
-export const JOBS: Job[] = [expireRequestsJob];
+export const JOBS: Job[] = [expireRequestsJob, remindersJob];
 
 /** Runs each job in isolation: a failing job is logged (count 0) and the rest still run. */
 export async function runJobs(

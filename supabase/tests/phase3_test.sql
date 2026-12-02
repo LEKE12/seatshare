@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(48);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -79,7 +79,8 @@ select ok(not has_function_privilege('anon', 'public._assign_boarding_code(uuid)
   and not has_function_privilege('authenticated', 'public._assign_boarding_code(uuid)', 'execute')
   and has_function_privilege('service_role', 'public._assign_boarding_code(uuid)', 'execute'), '_assign_boarding_code is service_role only');
 select is((select column_default from information_schema.columns where table_name = 'trips' and column_name = 'booking_mode'), '''instant''::text', 'trips default to instant booking');
-select throws_ok($$update public.trips set booking_mode = 'bogus'$$, null, null, 'booking_mode is constrained');
+select throws_ok($$insert into public.trips (driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, booking_mode)
+  values ('00000000-0000-0000-0000-0000000003a1', 'one_off', '06:45', '2026-12-20', 3, 4000, 'bogus')$$, '23514', null, 'booking_mode is constrained');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
@@ -99,6 +100,61 @@ set local request.jwt.claims = '';
 select throws_ok($$select * from public.fake_outbox$$, '42501', null, 'anon cannot select fake_outbox');
 select throws_ok($$update public.policy_settings set strikes_to_pause = 1$$, '42501', null, 'anon cannot update policy_settings');
 select is((select count(*)::int from public.notifications), 0, 'anon sees no notifications');
+reset role;
+
+-- Task 5: trip day.
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000003a4', '2348000003004', 'authenticated', 'authenticated');
+insert into public.trips (id, driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo) values
+  ('00000000-0000-0000-0000-0000000003b1', '00000000-0000-0000-0000-0000000003a4', 'one_off', '06:45', '2026-12-20', 3, 4000);
+insert into public.trip_stops (trip_id, position, place_id, name, location, km_from_start_m, minutes_from_start) values
+  ('00000000-0000-0000-0000-0000000003b1', 0, 'yaba', 'Yaba', extensions.st_setsrid(extensions.st_makepoint(3.37, 6.5), 4326)::extensions.geography, 0, 0);
+insert into public.trip_instances (id, trip_id, departure_at, seats_offered, status) values
+  ('00000000-0000-0000-0000-0000000003e1', '00000000-0000-0000-0000-0000000003b1', '2026-12-20T05:45:00Z', 3, 'in_progress');
+insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, status, hold_expires_at)
+  values ('00000000-0000-0000-0000-0000000003c1', '00000000-0000-0000-0000-0000000003e1', '00000000-0000-0000-0000-0000000003a1', 0, 0, 1000, 5000, 10000, 'confirmed', now());
+insert into public.instance_locations (instance_id, lat, lng, accuracy_m, recorded_at)
+  values ('00000000-0000-0000-0000-0000000003e1', 6.5, 3.37, 10, now());
+insert into public.boarding_attempts (instance_id, attempted_at, ok) values ('00000000-0000-0000-0000-0000000003e1', now(), false);
+
+select ok(not has_function_privilege('anon', 'public.start_instance(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.start_instance(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.start_instance(uuid, uuid, timestamptz)', 'execute'), 'start_instance is service_role only');
+select ok(not has_function_privilege('anon', 'public.record_location(uuid, uuid, float8, float8, int, timestamptz, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.record_location(uuid, uuid, float8, float8, int, timestamptz, int)', 'execute')
+  and has_function_privilege('service_role', 'public.record_location(uuid, uuid, float8, float8, int, timestamptz, int)', 'execute'), 'record_location is service_role only');
+select ok(not has_function_privilege('anon', 'public.board_with_code(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.board_with_code(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.board_with_code(uuid, uuid, text, timestamptz)', 'execute'), 'board_with_code is service_role only');
+select ok(not has_function_privilege('anon', 'public.trip_stops_xy(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.trip_stops_xy(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.trip_stops_xy(uuid)', 'execute'), 'trip_stops_xy is service_role only');
+select ok(not has_function_privilege('anon', 'public.claim_booking_reminders(timestamptz, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_booking_reminders(timestamptz, int)', 'execute')
+  and has_function_privilege('service_role', 'public.claim_booking_reminders(timestamptz, int)', 'execute'), 'claim_booking_reminders is service_role only');
+select ok(not has_function_privilege('anon', 'public.claim_driver_reminders(timestamptz, int)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_driver_reminders(timestamptz, int)', 'execute')
+  and has_function_privilege('service_role', 'public.claim_driver_reminders(timestamptz, int)', 'execute'), 'claim_driver_reminders is service_role only');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
+select is((select count(*)::int from public.instance_locations), 1, 'a booked passenger reads the live location');
+select throws_ok($$insert into public.instance_locations (instance_id, lat, lng, recorded_at)
+  values ('00000000-0000-0000-0000-0000000003e1', 1, 1, now())$$, '42501', null, 'authenticated cannot write locations');
+select throws_ok($$select * from public.boarding_attempts$$, '42501', null, 'authenticated cannot read boarding_attempts');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a4","role":"authenticated"}';
+select is((select count(*)::int from public.instance_locations), 1, 'the trip driver reads the live location');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
+select is((select count(*)::int from public.instance_locations), 0, 'an unrelated user reads no location');
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select is((select count(*)::int from public.instance_locations), 0, 'anon reads no location');
+reset role;
+update public.trip_instances set status = 'completed' where id = '00000000-0000-0000-0000-0000000003e1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
+select is((select count(*)::int from public.instance_locations), 0, 'the location is hidden once the instance is no longer in progress');
 reset role;
 
 select * from finish();

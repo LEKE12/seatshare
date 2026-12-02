@@ -16,6 +16,79 @@ export function displayName(
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+const ENDED_STATES = [
+  "confirmed",
+  "boarded",
+  "completed",
+  "no_show",
+  "not_boarded",
+];
+
+/**
+ * Chat window: open while the trip is active with a future scheduled departure, or while the passenger has a
+ * live or ended booking whose instance ended (or, if it has not, should have finished) less than 24 h ago.
+ */
+export async function isChatOpen(
+  db: SupabaseClient,
+  tripId: string,
+  passengerId: string,
+  now: Date,
+): Promise<boolean> {
+  const { data: trip } = await db
+    .from("trips")
+    .select("status")
+    .eq("id", tripId)
+    .maybeSingle();
+  if (!trip) return false;
+  if (trip.status === "active") {
+    const { data: future } = await db
+      .from("trip_instances")
+      .select("id")
+      .eq("trip_id", tripId)
+      .eq("status", "scheduled")
+      .gt("departure_at", now.toISOString())
+      .limit(1);
+    if (future && future.length > 0) return true;
+  }
+  return hasRecentBooking(db, tripId, passengerId, now);
+}
+
+/** True when the passenger has a live or ended booking on the trip whose instance finished less than 24 h ago. */
+export async function hasRecentBooking(
+  db: SupabaseClient,
+  tripId: string,
+  passengerId: string,
+  now: Date,
+): Promise<boolean> {
+  const { data: booked } = await db
+    .from("bookings")
+    .select("trip_instances!inner(trip_id, departure_at, ended_at)")
+    .eq("passenger_id", passengerId)
+    .in("status", ENDED_STATES)
+    .eq("trip_instances.trip_id", tripId);
+  if (!booked || booked.length === 0) return false;
+  const { data: last } = await db
+    .from("trip_stops")
+    .select("minutes_from_start")
+    .eq("trip_id", tripId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const tripMs = (last?.minutes_from_start ?? 0) * 60_000;
+  const since = now.getTime() - DAY_MS;
+  return (
+    booked as unknown as Array<{
+      trip_instances: { departure_at: string; ended_at: string | null };
+    }>
+  ).some((b) => {
+    const i = b.trip_instances;
+    const end = i.ended_at
+      ? new Date(i.ended_at).getTime()
+      : new Date(i.departure_at).getTime() + tripMs;
+    return end > since;
+  });
+}
+
 export async function openConversation(
   db: SupabaseClient,
   userId: string,
@@ -58,15 +131,9 @@ export async function openConversation(
     p_trip: tripId,
   });
   if (!visible) {
-    // A passenger with a confirmed booking can always reach the driver, even if the trip was stopped.
-    const { data: booked } = await db
-      .from("bookings")
-      .select("id, trip_instances!inner(trip_id)")
-      .eq("passenger_id", userId)
-      .eq("status", "confirmed")
-      .eq("trip_instances.trip_id", tripId)
-      .limit(1);
-    if (!booked || booked.length === 0) return unavailable;
+    // A passenger with a booking inside the chat window can still reach the driver, even if the trip was stopped.
+    if (!(await hasRecentBooking(db, tripId, userId, new Date())))
+      return unavailable;
   }
 
   const { data: created, error } = await db
@@ -85,6 +152,64 @@ export async function openConversation(
       .eq("trip_id", tripId)
       .eq("passenger_id", userId)
       .single();
+    if (again) return { ok: true, conversationId: again.id };
+  }
+  if (error || !created)
+    return { ok: false, message: "Something went wrong, please try again." };
+  return { ok: true, conversationId: created.id };
+}
+
+/** The driver opens (or reuses) the conversation with a passenger who has a live booking on their trip. */
+export async function openDriverConversation(
+  db: SupabaseClient,
+  driverId: string,
+  bookingId: string,
+): Promise<
+  { ok: true; conversationId: string } | { ok: false; message: string }
+> {
+  const unavailable = { ok: false as const, message: NOT_AVAILABLE };
+  if (!UUID.test(String(bookingId))) return unavailable;
+  const { data: me } = await db
+    .from("profiles")
+    .select("verification_status")
+    .eq("id", driverId)
+    .maybeSingle();
+  if (me?.verification_status !== "verified")
+    return { ok: false, message: "Verify your identity to chat." };
+  const { data: b } = await db
+    .from("bookings")
+    .select(
+      "passenger_id, status, trip_instances!inner(trip_id, trips!inner(driver_id))",
+    )
+    .eq("id", bookingId)
+    .maybeSingle();
+  if (!b) return unavailable;
+  const inst = b.trip_instances as unknown as {
+    trip_id: string;
+    trips: { driver_id: string };
+  };
+  if (inst.trips.driver_id !== driverId) return unavailable;
+  if (b.status !== "confirmed" && b.status !== "boarded") return unavailable;
+  const lookup = () =>
+    db
+      .from("conversations")
+      .select("id")
+      .eq("trip_id", inst.trip_id)
+      .eq("passenger_id", b.passenger_id)
+      .maybeSingle();
+  const { data: existing } = await lookup();
+  if (existing) return { ok: true, conversationId: existing.id };
+  const { data: created, error } = await db
+    .from("conversations")
+    .insert({
+      trip_id: inst.trip_id,
+      passenger_id: b.passenger_id,
+      driver_id: driverId,
+    })
+    .select("id")
+    .single();
+  if (error?.code === "23505") {
+    const { data: again } = await lookup();
     if (again) return { ok: true, conversationId: again.id };
   }
   if (error || !created)
@@ -128,24 +253,8 @@ export async function sendMessage(
   if (masked.body.length > 1000)
     return { ok: false, message: "Messages can be up to 1000 characters." };
 
-  const { data: trip } = await db
-    .from("trips")
-    .select("status")
-    .eq("id", conv.trip_id)
-    .single();
-  if (trip?.status !== "active") {
-    const since = new Date(now.getTime() - DAY_MS).toISOString();
-    const { data: booked } = await db
-      .from("bookings")
-      .select("id, trip_instances!inner(trip_id, departure_at)")
-      .eq("passenger_id", conv.passenger_id)
-      .eq("status", "confirmed")
-      .eq("trip_instances.trip_id", conv.trip_id)
-      .gt("trip_instances.departure_at", since)
-      .limit(1);
-    if (!booked || booked.length === 0)
-      return { ok: false, message: CHAT_CLOSED };
-  }
+  if (!(await isChatOpen(db, conv.trip_id, conv.passenger_id, now)))
+    return { ok: false, message: CHAT_CLOSED };
 
   const { error } = await db.from("messages").insert({
     conversation_id: conversationId,
