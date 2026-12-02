@@ -20,6 +20,8 @@ type Deps = { db: SupabaseClient; now?: () => Date };
 export const parsePeriod = (v: string): BookingPeriod => (v === 'week' || v === 'month' ? v : 'day');
 const DAYS: Record<BookingPeriod, number> = { day: 0, week: 7, month: 30 };
 const DAY_MS = 86_400_000;
+const REQUEST_CUTOFF_MS = 15 * 60_000;
+export const TOO_CLOSE = 'Too close to departure to request this seat.';
 const fail = (message: string) => ({ ok: false as const, message });
 
 export async function quoteBooking(
@@ -35,7 +37,7 @@ export async function quoteBooking(
   if (me?.verification_status !== 'verified') return fail('Verify your identity to book.');
 
   const { data: chosen } = await db
-    .from('trip_instances').select('id, trip_id, departure_at, trips!inner(driver_id)').eq('id', String(input.instanceId)).maybeSingle();
+    .from('trip_instances').select('id, trip_id, departure_at, trips!inner(driver_id, booking_mode)').eq('id', String(input.instanceId)).maybeSingle();
   if (chosen && (chosen.trips as unknown as { driver_id: string }).driver_id === passengerId) return fail("You can't book your own trip.");
 
   const detail = await getInstanceDetail({ db, now: () => now }, passengerId, input.instanceId, input.pickupPosition, input.dropoffPosition);
@@ -67,12 +69,18 @@ export async function quoteBooking(
     if (b.passenger_id === passengerId) mine.add(b.trip_instance_id);
   }
 
+  const approve = (chosen.trips as unknown as { booking_mode: string }).booking_mode === 'approve';
+  let tooClose = 0;
   const lines: QuoteLine[] = [];
   const skipped: Quote['skipped'] = [];
   for (const c of candidates ?? []) {
     const departureAt = new Date(c.departure_at);
     const pickupAt = new Date(departureAt.getTime() + pickupOffsetMs);
     if (departureAt <= now) continue; // bookable only before the trip departs
+    if (approve && departureAt.getTime() - REQUEST_CUTOFF_MS <= now.getTime()) {
+      tooClose += 1; // the driver needs time to answer a request
+      continue;
+    }
     if (mine.has(c.id)) skipped.push({ departureAt, reason: 'already_booked' });
     else if ((taken.get(c.id) ?? 0) >= c.seats_offered) skipped.push({ departureAt, reason: 'full' });
     else {
@@ -84,6 +92,7 @@ export async function quoteBooking(
   }
 
   if (lines.length === 0) {
+    if (tooClose > 0) return fail(TOO_CLOSE);
     if (input.period === 'day') {
       return fail(skipped[0]?.reason === 'already_booked' ? 'You already have a seat on this ride.' : 'This ride just filled up.');
     }

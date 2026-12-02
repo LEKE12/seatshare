@@ -14,6 +14,7 @@ const DB_ERRORS: Record<string, string> = {
   FULL: 'This ride just filled up.',
   ALREADY_BOOKED: 'You already have a seat on this ride.',
   DEPARTED: 'This ride has already left.',
+  TOO_CLOSE: 'Too close to departure to request this seat.',
 };
 
 export async function startBooking(

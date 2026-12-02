@@ -5,7 +5,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { confirmPayment } from '@/features/booking/confirm-payment';
-import { listMyBookings } from '@/features/booking/my-bookings';
+import { listMyBookings, listRequestsOfPayment } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
 import { getNotifier } from '@/features/notify/get-notifier';
 
@@ -30,6 +30,8 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   const bookings = rows ?? [];
   const confirmedIds = new Set(bookings.filter((b) => b.status === 'confirmed').map((b) => b.id));
   const confirmed = confirmedIds.size > 0 ? (await listMyBookings(db, userId, ['confirmed'])).filter((b) => confirmedIds.has(b.id)) : [];
+  const requested = payment?.status === 'success' ? await listRequestsOfPayment(db, userId, pay.id) : [];
+  const expiresAt = requested.map((b) => b.expiresAt).filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
   const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) + Number(b.booking_fee_kobo), 0);
 
   return (
@@ -56,6 +58,11 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
             ))}
           </ul>
         </>
+      )}
+      {requested.length > 0 && (
+        <p className="mt-4">
+          Request sent — waiting for the driver to accept.{expiresAt ? ` Expires ${lagosTime(expiresAt)}` : ''}
+        </p>
       )}
       {refund > 0 && (
         <p className="mt-4">Some rides filled up before your payment arrived; {formatNaira(refund)} will be refunded.</p>

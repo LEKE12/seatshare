@@ -8,6 +8,7 @@ const MESSAGES = [
   'This ride just filled up.',
   'You already have a seat on this ride.',
   'This ride has already left.',
+  'Too close to departure to request this seat.',
   'Something went wrong, please try again.',
 ] as const;
 const GENERIC = MESSAGES.length - 1;

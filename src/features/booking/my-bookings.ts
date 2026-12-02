@@ -76,6 +76,11 @@ export async function listConfirmedBookings(
   };
 }
 
+/** The requests of one payment that still wait for the driver (for the page shown right after paying). */
+export async function listRequestsOfPayment(db: SupabaseClient, passengerId: string, paymentId: string): Promise<MyBooking[]> {
+  return (await listMyBookings(db, passengerId, ['requested'])).filter((b) => b.paymentId === paymentId);
+}
+
 /** Requests the driver has not answered yet. */
 export async function listWaitingRequests(db: SupabaseClient, passengerId: string, now: Date = new Date()): Promise<MyBooking[]> {
   const all = await listMyBookings(db, passengerId, ['requested']);

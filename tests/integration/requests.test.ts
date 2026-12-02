@@ -20,6 +20,8 @@ import {
 } from "@/features/requests/requests";
 import { expireRequestsJob } from "@/features/jobs/expire-requests";
 import { JOBS } from "@/features/jobs/run";
+import { listRequestsOfPayment } from "@/features/booking/my-bookings";
+import { formatNaira } from "@/lib/money";
 import { deleteUserAndData } from "../../scripts/delete-user-core";
 
 const db = createClient<Database>(
@@ -254,6 +256,115 @@ describe("confirm_payment by booking mode", () => {
     );
   });
 
+  it("approve trip within 15 min of departure: quote and hold refuse it", async () => {
+    const driver = await makeUser({ driver: true });
+    const [inst] = await instances(
+      await post(driver, { bookingMode: "approve" }),
+    );
+    const now = new Date(new Date(inst.departure_at).getTime() - 10 * MIN);
+    const p = await makeUser();
+    const req = {
+      instanceId: inst.id,
+      pickupPosition: 0,
+      dropoffPosition: 2,
+      period: "day" as const,
+    };
+    expect(await quoteBooking({ db, now: () => now }, p, req)).toEqual({
+      ok: false,
+      message: "Too close to departure to request this seat.",
+    });
+    const hold = await db.rpc("create_booking_hold", {
+      p_reference: `ss_close_${randomInt(1e9)}`,
+      p_passenger: p,
+      p_provider: "fake",
+      p_now: now.toISOString(),
+      p_hold_minutes: 15,
+      p_items: [
+        {
+          instance_id: inst.id,
+          pickup_position: 0,
+          dropoff_position: 2,
+          segment_m: 1000,
+          seat_price_kobo: 1000,
+          booking_fee_kobo: FEE,
+        },
+      ],
+    });
+    expect(hold.error?.message).toContain("TOO_CLOSE");
+    // an instant trip is still bookable that close to departure
+    const [inst2] = await instances(await post(driver));
+    expect(
+      (
+        await quoteBooking(
+          {
+            db,
+            now: () =>
+              new Date(new Date(inst2.departure_at).getTime() - 10 * MIN),
+          },
+          p,
+          { ...req, instanceId: inst2.id },
+        )
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("a hold that became too close before payment is refunded, not an expired request", async () => {
+    const driver = await makeUser({ driver: true });
+    const [inst] = await instances(
+      await post(driver, { bookingMode: "approve" }),
+    );
+    const dep = new Date(inst.departure_at);
+    const p = await makeUser();
+    const req = {
+      instanceId: inst.id,
+      pickupPosition: 0,
+      dropoffPosition: 2,
+      period: "day" as const,
+    };
+    const q = await quoteBooking({ db, now: () => NOW }, p, req);
+    if (!q.ok) throw new Error("quote");
+    const r = await startBooking({ db, payments, now: () => NOW }, p, {
+      ...req,
+      expectedTotalKobo: q.quote.totalKobo,
+    });
+    const reference = (r as { reference: string }).reference;
+    await db
+      .from("bookings")
+      .update({ hold_expires_at: "2099-01-01T00:00:00Z" })
+      .eq("trip_instance_id", inst.id);
+    await db
+      .from("fake_payment_charges")
+      .insert({ reference, status: "success", amount_kobo: q.quote.totalKobo });
+    const out = await confirmPayment(
+      { db, payments, now: () => new Date(dep.getTime() - 10 * MIN) },
+      reference,
+    );
+    expect(out.status).toBe("refund_due");
+    const { data: pa } = await db
+      .from("payments")
+      .select("id")
+      .eq("reference", reference)
+      .single();
+    const [b] = await rows(pa!.id);
+    expect(b.status).toBe("refund_due");
+    expect(await balance("refund_payable", b.id)).toBe(q.quote.totalKobo);
+  });
+
+  it("the return page data lists the request with its expiry", async () => {
+    const driver = await makeUser({ driver: true });
+    const [inst] = await instances(
+      await post(driver, { bookingMode: "approve" }),
+    );
+    const p = await makeUser();
+    const { paymentId } = await pay(p, inst.id);
+    const list = await listRequestsOfPayment(db, p, paymentId);
+    expect(list).toHaveLength(1);
+    expect(list[0].expiresAt!.getTime()).toBe(NOW.getTime() + 60 * MIN);
+    expect(
+      await listRequestsOfPayment(db, await makeUser(), paymentId),
+    ).toEqual([]);
+  });
+
   it("a late payment on a cancelled instance is refund_due, not a seat", async () => {
     const driver = await makeUser({ driver: true });
     const [inst] = await instances(await post(driver));
@@ -398,8 +509,7 @@ describe("decideRequest", () => {
       .select("kind, body")
       .eq("user_id", passenger);
     const d = n!.find((x) => x.kind === "request_declined")!;
-    expect(d.body).toContain("back");
-    expect(d.body).toContain("₦");
+    expect(d.body).toContain(`You'll get ${formatNaira(seat + FEE)} back`);
     // the declined seat is free again and the passenger may rebook
     expect((await decideRequest(deps(NOW), driver, paymentId, false)).ok).toBe(
       false,

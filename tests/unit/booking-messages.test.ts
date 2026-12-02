@@ -6,7 +6,7 @@ describe('booking messages', () => {
     for (const m of [
       'Verify your identity to book.', "You can't book your own trip.", "This ride isn't available.",
       'There are no seats left in that period.', 'Prices or seats changed. Please review again.',
-      'This ride just filled up.', 'You already have a seat on this ride.', 'This ride has already left.',
+      'This ride just filled up.', 'You already have a seat on this ride.', 'This ride has already left.', 'Too close to departure to request this seat.',
     ]) expect(messageForCode(codeForMessage(m))).toBe(m);
     expect(messageForCode(codeForMessage('anything else'))).toBe('Something went wrong, please try again.');
     expect(messageForCode('e999')).toBeUndefined();
