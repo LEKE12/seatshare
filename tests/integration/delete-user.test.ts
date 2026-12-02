@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -29,7 +30,7 @@ describe('deleteUserAndData', () => {
     await db.from('verification_attempts').insert({ user_id: uid, kind: 'nin_selfie', provider: 'fake', result: 'failed' });
     await db.from('admin_audit_log').insert({ admin_id: uid, action: 'test_keep', target_id: app!.id });
 
-    await deleteUserAndData(db, uid);
+    await deleteUserAndData(db, uid, new FakeNotifier(db));
 
     expect((await db.storage.from('avatars').list(uid)).data ?? []).toHaveLength(0);
     expect((await db.storage.from('driver-docs').list(uid)).data ?? []).toHaveLength(0);
@@ -45,10 +46,10 @@ describe('deleteUserAndData', () => {
     const app2 = await db.from('driver_applications').insert({ user_id: reviewer, status: 'draft' }).select('id').single();
     const other = await makeUser();
     await db.from('driver_applications').insert({ user_id: other, status: 'approved', reviewed_by: reviewer });
-    await deleteUserAndData(db, reviewer);
+    await deleteUserAndData(db, reviewer, new FakeNotifier(db));
     const { data: o } = await db.from('driver_applications').select('reviewed_by').eq('user_id', other).single();
     expect(o!.reviewed_by).toBeNull();
     expect(app2.error).toBeNull();
-    await deleteUserAndData(db, other);
+    await deleteUserAndData(db, other, new FakeNotifier(db));
   });
 });

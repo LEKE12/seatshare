@@ -5,6 +5,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import {
   NotAdminError, approveApplication, assertAdmin, getApplicationForReview, listPendingApplications, rejectApplication,
 } from '@/features/admin/review';
+import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -38,7 +39,7 @@ async function makeApp(status: 'draft' | 'submitted', submittedAt: string): Prom
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await deleteUserAndData(db, id);
+    await deleteUserAndData(db, id, new FakeNotifier(db));
   }
 });
 

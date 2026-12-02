@@ -11,6 +11,7 @@ import {
   openConversation,
   sendMessage,
 } from "@/features/chat/chat";
+import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(
@@ -135,7 +136,7 @@ async function open(user: string, tripId: string) {
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await deleteUserAndData(db, id);
+    await deleteUserAndData(db, id, new FakeNotifier(db));
   }
 });
 

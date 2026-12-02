@@ -6,6 +6,7 @@ import { FakeMapsProvider } from '@/features/maps/fake-provider';
 import type { MapsProvider } from '@/features/maps/provider';
 import { generateInstances, postTrip, type NewTripInput } from '@/features/trips/post-trip';
 import { canPostTrips, listDriverTrips } from '@/features/trips/queries';
+import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -43,7 +44,7 @@ const base: NewTripInput = {
 
 afterEach(async () => {
   for (const id of created.splice(0)) {
-    await deleteUserAndData(db, id);
+    await deleteUserAndData(db, id, new FakeNotifier(db));
   }
 });
 

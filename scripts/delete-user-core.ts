@@ -80,13 +80,13 @@ async function notifyRemovedDriverPassengers(db: AnyDb, notifier: Notifier, driv
   }
 }
 
-export async function deleteUserAndData(db: AnyDb, uid: string, now: () => Date = () => new Date(), notifier?: Notifier): Promise<{ files: number; mode: 'deleted' | 'anonymised' }> {
+export async function deleteUserAndData(db: AnyDb, uid: string, notifier: Notifier, now: () => Date = () => new Date()): Promise<{ files: number; mode: 'deleted' | 'anonymised' }> {
   const files = (await removeFolder(db, 'avatars', uid)) + (await removeFolder(db, 'driver-docs', uid));
   if (await hasMoneyRows(db, uid)) {
     const at = now();
     const { error } = await db.rpc('anonymise_user', { p_user: uid, p_now: at.toISOString() });
     if (error) throw new Error(`Could not anonymise user ${uid}: ${error.message}`);
-    if (notifier) await notifyRemovedDriverPassengers(db, notifier, uid, at);
+    await notifyRemovedDriverPassengers(db, notifier, uid, at);
     const { error: authErr } = await db.auth.admin.updateUserById(uid, {
       phone: placeholderPhone(uid),
       ban_duration: '876000h', // ~100 years

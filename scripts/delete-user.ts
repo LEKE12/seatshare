@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { normalizeNigerianPhone } from '../src/lib/phone';
+import { FakeNotifier } from '../src/features/notify/fake-notifier';
 import { deleteUserAndData } from './delete-user-core';
 
 function loadEnvLocal(): void {
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
   for (const phone of phones) {
     const id = found.get(phone);
     if (!id) { console.log(`${phone}: no such user, skipped.`); continue; }
-    const { files } = await deleteUserAndData(db, id);
+    const { files } = await deleteUserAndData(db, id, new FakeNotifier(db));
     console.log(`${phone}: deleted user and ${files} stored file(s).`);
   }
 }

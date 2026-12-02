@@ -10,6 +10,7 @@ import { startBooking } from '@/features/booking/start-booking';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings } from '@/features/booking/my-bookings';
 import { searchTrips } from '@/features/search/search';
+import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -66,7 +67,7 @@ async function paidBooking() {
 afterEach(async () => {
   for (const id of created.splice(0)) {
     if ((await db.auth.admin.getUserById(id)).data.user?.banned_until) continue; // already anonymised by the test
-    if ((await db.from('profiles').select('id').eq('id', id)).data?.length) await deleteUserAndData(db, id, () => NOW);
+    if ((await db.from('profiles').select('id').eq('id', id)).data?.length) await deleteUserAndData(db, id, new FakeNotifier(db), () => NOW);
   }
 });
 
@@ -74,7 +75,7 @@ describe('money protection', () => {
   it('anonymises a passenger with a paid booking, keeps money rows, frees the phone', async () => {
     const { passenger, reference } = await paidBooking();
     const { data: pay } = await db.from('payments').select('id').eq('reference', reference).single();
-    const res = await deleteUserAndData(db, passenger.id, () => NOW);
+    const res = await deleteUserAndData(db, passenger.id, new FakeNotifier(db), () => NOW);
     expect(res.mode).toBe('anonymised');
     expect((await db.from('payments').select('id').eq('passenger_id', passenger.id)).data).toHaveLength(1);
     expect((await db.from('bookings').select('id').eq('passenger_id', passenger.id)).data).toHaveLength(1);
@@ -98,7 +99,7 @@ describe('money protection', () => {
     await db.from('profiles').update({ is_admin: true }).eq('id', driver.id).throwOnError();
     const { data: app0 } = await db.from('driver_applications').select('id').eq('user_id', driver.id).single();
     await db.from('driver_documents').insert({ application_id: app0!.id, kind: 'vehicle_front', storage_path: `${driver.id}/x.jpg` }).throwOnError();
-    const res = await deleteUserAndData(db, driver.id, () => NOW);
+    const res = await deleteUserAndData(db, driver.id, new FakeNotifier(db), () => NOW);
     expect(res.mode).toBe('anonymised');
     const { data: prof } = await db.from('profiles').select('is_admin, status').eq('id', driver.id).single();
     expect(prof).toEqual({ is_admin: false, status: 'removed' });
@@ -133,7 +134,7 @@ describe('money protection', () => {
 
   it('deletes a user with no money rows outright', async () => {
     const u = await makeUser();
-    const res = await deleteUserAndData(db, u.id, () => NOW);
+    const res = await deleteUserAndData(db, u.id, new FakeNotifier(db), () => NOW);
     expect(res.mode).toBe('deleted');
     expect((await db.from('profiles').select('id').eq('id', u.id)).data).toHaveLength(0);
   });

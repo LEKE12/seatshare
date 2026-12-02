@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
+import { FakeNotifier } from '../../src/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 // Reserved e2e phones (E.164 digits). Deleted before and after each run.
@@ -43,6 +44,6 @@ export async function deleteE2eUsers(): Promise<void> {
   const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
   for (const u of data.users.filter((x) => E2E_PHONES.includes((x.phone ?? '').replace(/^\+/, '')))) {
-    await deleteUserAndData(db, u.id);
+    await deleteUserAndData(db, u.id, new FakeNotifier(db));
   }
 }

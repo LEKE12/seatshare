@@ -101,7 +101,7 @@ const strikesOf = async (driver: string) =>
   (await db.from('driver_strikes').select('tier').eq('driver_id', driver)).data ?? [];
 
 afterEach(async () => {
-  for (const id of created.splice(0)) await deleteUserAndData(db, id);
+  for (const id of created.splice(0)) await deleteUserAndData(db, id, new FakeNotifier(db));
 });
 
 describe('passenger cancel tiers', () => {
@@ -323,7 +323,7 @@ describe('removed driver', () => {
 describe('removed driver notifications', () => {
   it('deleteUserAndData notifies each passenger of the cancelled ride with the refund', async () => {
     const { driver, passenger, seat } = await single();
-    const res = await deleteUserAndData(db, driver, () => NOW, new FakeNotifier(db));
+    const res = await deleteUserAndData(db, driver, new FakeNotifier(db), () => NOW);
     expect(res.mode).toBe('anonymised');
     const { data: n } = await db.from('notifications').select('kind, body').eq('user_id', passenger);
     expect(n).toHaveLength(1);

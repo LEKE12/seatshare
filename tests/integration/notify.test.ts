@@ -113,7 +113,7 @@ async function booked() {
 afterEach(async () => {
   for (const id of created.splice(0)) {
     if ((await db.from("profiles").select("id").eq("id", id)).data?.length)
-      await deleteUserAndData(db, id, () => NOW);
+      await deleteUserAndData(db, id, new FakeNotifier(db), () => NOW);
   }
 });
 
