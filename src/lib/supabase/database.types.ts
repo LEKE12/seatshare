@@ -194,6 +194,46 @@ export type Database = {
           },
         ];
       };
+      pricing_settings: {
+        Row: {
+          band_max_pct: number;
+          band_min_pct: number;
+          booking_fee_kobo: number;
+          hold_minutes: number;
+          id: number;
+          min_seat_price_kobo: number;
+          rate_per_km_kobo: number;
+          rounding_kobo: number;
+          search_radius_m: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          band_max_pct: number;
+          band_min_pct: number;
+          booking_fee_kobo: number;
+          hold_minutes: number;
+          id?: number;
+          min_seat_price_kobo: number;
+          rate_per_km_kobo: number;
+          rounding_kobo: number;
+          search_radius_m: number;
+          updated_at?: string;
+        };
+        Update: {
+          band_max_pct?: number;
+          band_min_pct?: number;
+          booking_fee_kobo?: number;
+          hold_minutes?: number;
+          id?: number;
+          min_seat_price_kobo?: number;
+          rate_per_km_kobo?: number;
+          rounding_kobo?: number;
+          search_radius_m?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           consent_at: string | null;
