@@ -80,7 +80,7 @@ describe('searchTrips', () => {
     expect(r.seatsLeft).toBe(3);
     expect(r.flags).toEqual(['No smoking', 'AC']);
     expect(r.womenOnly).toBe(false);
-    expect(r.rating).toBeNull();
+    expect(r.rating).toEqual({ avg: null, trips: 0 });
     expect(r.pickupAt.toISOString()).toBe('2026-12-03T05:45:00.000Z');
   });
 

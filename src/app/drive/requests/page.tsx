@@ -3,6 +3,7 @@ import { requireVerified } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { lagosDate, lagosTime } from "@/lib/time/lagos";
 import { messageForCode } from "@/features/cancel/messages";
+import { reputationLabel } from "@/features/reviews/format";
 import { listPendingRequests } from "@/features/requests/requests";
 import { decideRequestAction } from "@/features/requests/actions";
 
@@ -40,8 +41,7 @@ export default async function RequestsPage({
           <li key={r.paymentId} className="rounded border p-4">
             <p className="font-medium">{r.passenger}</p>
             <p className="text-sm text-gray-700">
-              {r.rating === null ? "New" : `${r.rating.toFixed(1)} stars`} ·{" "}
-              {r.trips} completed trip{r.trips === 1 ? "" : "s"}
+              {reputationLabel({ avg: r.rating, trips: r.trips })}
             </p>
             <p className="mt-1">{r.route}</p>
             <p className="text-sm text-gray-700">

@@ -63,10 +63,9 @@ export async function listPendingRequests(
         .select("trip_id, position, name")
         .in("trip_id", tripIds),
       db
-        .from("bookings")
-        .select("passenger_id")
-        .in("passenger_id", passengerIds)
-        .eq("status", "completed"),
+        .from("profile_stats")
+        .select("user_id, rating_avg, trips_count")
+        .in("user_id", passengerIds),
     ]);
   const byPayment = new Map<string, Row[]>();
   for (const r of rows)
@@ -78,14 +77,14 @@ export async function listPendingRequests(
       (stops ?? []).find(
         (s) => s.trip_id === first.trip_instances.trip_id && s.position === pos,
       )?.name ?? "";
+    const stat = (done ?? []).find((d) => d.user_id === first.passenger_id);
     out.push({
       paymentId,
       passenger: displayName(
         (profiles ?? []).find((p) => p.id === first.passenger_id),
       ),
-      rating: null,
-      trips: (done ?? []).filter((d) => d.passenger_id === first.passenger_id)
-        .length,
+      rating: stat?.rating_avg == null ? null : Number(stat.rating_avg),
+      trips: stat?.trips_count ?? 0,
       route: `${stop(first.pickup_position)} → ${stop(first.dropoff_position)}`,
       days: group
         .map((g) => new Date(g.trip_instances.departure_at))

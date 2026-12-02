@@ -30,7 +30,7 @@ export type SearchResult = {
   womenOnly: boolean;
   flags: string[];
   bookingMode: 'instant' | 'approve';
-  rating: null;
+  rating: { avg: number | null; trips: number };
 };
 export type InstanceDetail = {
   result: SearchResult;
@@ -45,6 +45,7 @@ type Row = {
   pickup_position: number; pickup_name: string; pickup_at: string;
   dropoff_position: number; dropoff_name: string; segment_m: number; seats_left: number;
   rate_per_km_kobo: number; women_only: boolean; no_smoking: boolean; has_ac: boolean; quiet_ride: boolean;
+  rating_avg: number | string | null; trips_count: number;
 };
 
 const PHOTO_URL_SECONDS = 600;
@@ -106,7 +107,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       womenOnly: r.women_only,
       flags,
       bookingMode,
-      rating: null,
+      rating: { avg: r.rating_avg === null ? null : Number(r.rating_avg), trips: r.trips_count },
     };
   });
 }

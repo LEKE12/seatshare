@@ -1,5 +1,5 @@
 begin;
-select plan(93);
+select plan(93 + 21);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000003a1', '2348000003001', 'authenticated', 'authenticated'),
@@ -299,6 +299,66 @@ select ok(not has_function_privilege('anon', 'public.driver_earnings_totals(uuid
 select ok(not has_function_privilege('anon', 'public.refunds_owed_summary()', 'execute')
   and not has_function_privilege('authenticated', 'public.refunds_owed_summary()', 'execute')
   and has_function_privilege('service_role', 'public.refunds_owed_summary()', 'execute'), 'refunds_owed_summary is service_role only');
+
+-- Task 9: ratings, reports, disputes.
+insert into public.ratings (booking_id, rater_id, ratee_id, stars, tags) values
+  ((select id from public.bookings where passenger_id = '00000000-0000-0000-0000-0000000003a1'
+      and trip_instance_id = '00000000-0000-0000-0000-0000000003e1'),
+   '00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000003a4', 5, '{"On time"}');
+select throws_ok($$insert into public.ratings (booking_id, rater_id, ratee_id, stars, tags)
+  values ((select id from public.bookings where passenger_id = '00000000-0000-0000-0000-0000000003a1'
+             and trip_instance_id = '00000000-0000-0000-0000-0000000003e1'),
+          '00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000003a4', 4, '{}')$$,
+  '23505', null, 'one rating per booking and rater');
+select throws_ok($$insert into public.ratings (booking_id, rater_id, ratee_id, stars, tags)
+  values ((select id from public.bookings where passenger_id = '00000000-0000-0000-0000-0000000003a1'
+             and trip_instance_id = '00000000-0000-0000-0000-0000000003e1'),
+          '00000000-0000-0000-0000-0000000003a4', '00000000-0000-0000-0000-0000000003a1', 4, '{"Wizard"}')$$,
+  '23514', null, 'tags outside both role lists are rejected');
+insert into public.reports (reporter_id, reported_user_id, reason, details) values
+  ('00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000003a4', 'safety', 'pgtap one'),
+  ('00000000-0000-0000-0000-0000000003a3', '00000000-0000-0000-0000-0000000003a4', 'harassment', 'pgtap two');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a1","role":"authenticated"}';
+select is((select count(*)::int from public.ratings), 1, 'a rater reads their rating');
+select is((select count(*)::int from public.reports where details like 'pgtap %'), 1, 'a reporter reads only their own report');
+select throws_ok($$insert into public.reports (reporter_id, reported_user_id, reason)
+  values ('00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000003a4', 'other')$$, '42501', null, 'authenticated cannot write reports');
+select throws_ok($$update public.ratings set stars = 1$$, '42501', null, 'authenticated cannot write ratings');
+select throws_ok($$select * from public.profile_stats$$, '42501', null, 'authenticated cannot read profile_stats');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a4","role":"authenticated"}';
+select is((select count(*)::int from public.ratings), 1, 'the ratee reads the rating');
+select is((select count(*)::int from public.reports where details like 'pgtap %'), 0, 'the reported user reads no reports about them');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a3","role":"authenticated"}';
+select is((select count(*)::int from public.ratings), 0, 'a third party reads no ratings');
+select is((select count(*)::int from public.reports where details like 'pgtap %'), 1, 'another reporter reads only their own report');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000003a2","role":"authenticated"}';
+select ok((select count(*)::int from public.ratings) >= 1, 'an admin reads ratings');
+select is((select count(*)::int from public.reports where details like 'pgtap %'), 2, 'an admin reads all reports');
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select is((select count(*)::int from public.ratings), 0, 'anon reads no ratings');
+select throws_ok($$select * from public.profile_stats$$, '42501', null, 'anon cannot read profile_stats');
+reset role;
+select ok(has_table_privilege('service_role', 'public.profile_stats', 'select'), 'service_role reads profile_stats');
+
+select ok(not has_function_privilege('anon', 'public.rate_booking(uuid, uuid, int, text, text[], timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.rate_booking(uuid, uuid, int, text, text[], timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.rate_booking(uuid, uuid, int, text, text[], timestamptz)', 'execute'), 'rate_booking is service_role only');
+select ok(not has_function_privilege('anon', 'public.report_problem(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.report_problem(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.report_problem(uuid, uuid, text, timestamptz)', 'execute'), 'report_problem is service_role only');
+select ok(not has_function_privilege('anon', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute'), 'resolve_dispute is service_role only');
+select ok(not has_function_privilege('anon', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute'), 'search_trips stays service_role only');
+select ok(not has_function_privilege('anon', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute'), 'instance_detail stays service_role only');
 
 select * from finish();
 rollback;

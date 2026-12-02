@@ -65,6 +65,13 @@ export type Database = {
             foreignKeyName: "admin_audit_log_admin_id_fkey";
             columns: ["admin_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "admin_audit_log_admin_id_fkey";
+            columns: ["admin_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -107,6 +114,8 @@ export type Database = {
           booking_fee_kobo: number;
           cancelled_at: string | null;
           created_at: string;
+          dispute_outcome: string | null;
+          dispute_resolved_at: string | null;
           disputed_at: string | null;
           dropoff_position: number;
           dropped_at: string | null;
@@ -132,6 +141,8 @@ export type Database = {
           booking_fee_kobo: number;
           cancelled_at?: string | null;
           created_at?: string;
+          dispute_outcome?: string | null;
+          dispute_resolved_at?: string | null;
           disputed_at?: string | null;
           dropoff_position: number;
           dropped_at?: string | null;
@@ -156,6 +167,8 @@ export type Database = {
           booking_fee_kobo?: number;
           cancelled_at?: string | null;
           created_at?: string;
+          dispute_outcome?: string | null;
+          dispute_resolved_at?: string | null;
           disputed_at?: string | null;
           dropoff_position?: number;
           dropped_at?: string | null;
@@ -175,6 +188,13 @@ export type Database = {
           trip_instance_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "bookings_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "bookings_passenger_id_fkey";
             columns: ["passenger_id"];
@@ -229,8 +249,22 @@ export type Database = {
             foreignKeyName: "conversations_driver_id_fkey";
             columns: ["driver_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "conversations_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "conversations_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
           },
           {
             foreignKeyName: "conversations_passenger_id_fkey";
@@ -327,8 +361,22 @@ export type Database = {
             foreignKeyName: "driver_applications_reviewed_by_fkey";
             columns: ["reviewed_by"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "driver_applications_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "driver_applications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
           },
           {
             foreignKeyName: "driver_applications_user_id_fkey";
@@ -396,6 +444,13 @@ export type Database = {
           tier?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "driver_strikes_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "driver_strikes_driver_id_fkey";
             columns: ["driver_id"];
@@ -472,8 +527,22 @@ export type Database = {
             foreignKeyName: "emergency_alerts_resolved_by_fkey";
             columns: ["resolved_by"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "emergency_alerts_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "emergency_alerts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
           },
           {
             foreignKeyName: "emergency_alerts_user_id_fkey";
@@ -508,6 +577,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "emergency_contacts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "emergency_contacts_user_id_fkey";
             columns: ["user_id"];
@@ -746,6 +822,13 @@ export type Database = {
             foreignKeyName: "ledger_entries_driver_id_fkey";
             columns: ["driver_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -806,6 +889,13 @@ export type Database = {
             foreignKeyName: "messages_sender_id_fkey";
             columns: ["sender_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "messages_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -844,6 +934,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "notifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "notifications_user_id_fkey";
             columns: ["user_id"];
@@ -889,6 +986,13 @@ export type Database = {
           status?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "payments_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "payments_passenger_id_fkey";
             columns: ["passenger_id"];
@@ -946,6 +1050,13 @@ export type Database = {
           transfer_ref?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "payouts_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
           {
             foreignKeyName: "payouts_driver_id_fkey";
             columns: ["driver_id"];
@@ -1138,6 +1249,79 @@ export type Database = {
         };
         Relationships: [];
       };
+      ratings: {
+        Row: {
+          booking_id: string;
+          comment: string | null;
+          created_at: string;
+          id: string;
+          ratee_id: string;
+          rater_id: string;
+          reviewed_at: string | null;
+          stars: number;
+          tags: string[];
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id: string;
+          comment?: string | null;
+          created_at?: string;
+          id?: string;
+          ratee_id: string;
+          rater_id: string;
+          reviewed_at?: string | null;
+          stars: number;
+          tags?: string[];
+        };
+        Update: {
+          booking_id?: string;
+          comment?: string | null;
+          created_at?: string;
+          id?: string;
+          ratee_id?: string;
+          rater_id?: string;
+          reviewed_at?: string | null;
+          stars?: number;
+          tags?: string[];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ratings_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ratings_ratee_id_fkey";
+            columns: ["ratee_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ratings_ratee_id_fkey";
+            columns: ["ratee_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ratings_rater_id_fkey";
+            columns: ["rater_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ratings_rater_id_fkey";
+            columns: ["rater_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       refunds: {
         Row: {
           amount_kobo: number;
@@ -1179,6 +1363,112 @@ export type Database = {
             columns: ["payment_id"];
             isOneToOne: false;
             referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      reports: {
+        Row: {
+          booking_id: string | null;
+          conversation_id: string | null;
+          created_at: string;
+          details: string | null;
+          id: string;
+          is_dispute: boolean;
+          reason: string;
+          reported_user_id: string;
+          reporter_id: string;
+          resolution: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_dispute?: boolean;
+          reason: string;
+          reported_user_id: string;
+          reporter_id: string;
+          resolution?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_dispute?: boolean;
+          reason?: string;
+          reported_user_id?: string;
+          reporter_id?: string;
+          resolution?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reports_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reports_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "conversations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reports_reported_user_id_fkey";
+            columns: ["reported_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "reports_reported_user_id_fkey";
+            columns: ["reported_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reports_reporter_id_fkey";
+            columns: ["reporter_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "reports_reporter_id_fkey";
+            columns: ["reporter_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reports_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "reports_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -1367,6 +1657,13 @@ export type Database = {
             foreignKeyName: "trips_driver_id_fkey";
             columns: ["driver_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "trips_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -1406,6 +1703,13 @@ export type Database = {
             foreignKeyName: "verification_attempts_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "verification_attempts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -1413,7 +1717,28 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      profile_stats: {
+        Row: {
+          rating_avg: number | null;
+          rating_count: number | null;
+          trips_count: number | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          rating_avg?: never;
+          rating_count?: never;
+          trips_count?: never;
+          user_id?: string | null;
+        };
+        Update: {
+          rating_avg?: never;
+          rating_count?: never;
+          trips_count?: never;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       _assign_boarding_code: { Args: { p_booking: string }; Returns: string };
@@ -1636,9 +1961,11 @@ export type Database = {
           pickup_position: number;
           quiet_ride: boolean;
           rate_per_km_kobo: number;
+          rating_avg: number;
           seats_left: number;
           segment_m: number;
           trip_id: string;
+          trips_count: number;
           women_only: boolean;
         }[];
       };
@@ -1661,6 +1988,17 @@ export type Database = {
         Returns: undefined;
       };
       post_trip: { Args: { payload: Json }; Returns: string };
+      rate_booking: {
+        Args: {
+          p_booking: string;
+          p_comment: string;
+          p_now: string;
+          p_rater: string;
+          p_stars: number;
+          p_tags: string[];
+        };
+        Returns: string;
+      };
       record_location: {
         Args: {
           p_accuracy: number;
@@ -1696,6 +2034,24 @@ export type Database = {
         Args: { p_booking: string; p_now: string };
         Returns: number;
       };
+      report_problem: {
+        Args: {
+          p_booking: string;
+          p_details: string;
+          p_now: string;
+          p_passenger: string;
+        };
+        Returns: string;
+      };
+      resolve_dispute: {
+        Args: {
+          p_admin: string;
+          p_booking: string;
+          p_now: string;
+          p_outcome: string;
+        };
+        Returns: undefined;
+      };
       search_trips: {
         Args: {
           p_from_lat: number;
@@ -1723,9 +2079,11 @@ export type Database = {
           pickup_position: number;
           quiet_ride: boolean;
           rate_per_km_kobo: number;
+          rating_avg: number;
           seats_left: number;
           segment_m: number;
           trip_id: string;
+          trips_count: number;
           women_only: boolean;
         }[];
       };

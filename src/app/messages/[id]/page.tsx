@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -27,6 +28,7 @@ export default async function ThreadPage({
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-xl font-semibold">{header.otherName}</h1>
       <p className="text-sm text-gray-700">{header.route}</p>
+      <Link href={`/report?conversation=${id}`} className="text-sm underline">Report</Link>
       <p className="mt-3 rounded bg-yellow-50 p-2 text-sm text-yellow-900">
         {OFF_APP_WARNING}
       </p>

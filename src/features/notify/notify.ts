@@ -19,6 +19,7 @@ export type NotifyKind =
   | "rate_trip"
   | "ride_check"
   | "warning"
+  | "dispute_resolved"
   | "emergency";
 
 /** Records an in-app notification, pushes it, and (opts.sms) texts the user's phone when they have a real one. */
