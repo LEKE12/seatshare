@@ -1,24 +1,12 @@
 import { test, expect, devices, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { createClient } from '@supabase/supabase-js';
+import { localServiceClient } from './local-guard';
 
 const DRIVER_PHONE = '+2348000000005';
 const PASSENGER_PHONE = '+2348000000006';
 
-function serviceClient() {
-  const env: Record<string, string> = {};
-  for (const line of readFileSync('.env.test', 'utf8').split('\n')) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 /** A verified user (and optionally an approved driver) created through the admin API. */
 async function seedUser(phone: string, first: string, last: string, driver?: { seats: number }) {
-  const db = serviceClient();
+  const db = localServiceClient();
   const { data, error } = await db.auth.admin.createUser({ phone: phone.replace(/^\+/, ''), phone_confirm: true });
   if (error || !data.user) throw error ?? new Error('no user');
   const { error: e1 } = await db.from('profiles').update({

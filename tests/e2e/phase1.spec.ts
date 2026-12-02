@@ -1,6 +1,5 @@
 import { test, expect, devices, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { createClient } from '@supabase/supabase-js';
+import { localServiceClient } from './local-guard';
 
 test('login with a test phone number lands on /profile', async ({ page }) => {
   await page.goto('/login', { waitUntil: 'networkidle' });
@@ -50,17 +49,6 @@ async function login(page: Page, phone: string) {
   await page.getByLabel('6-digit code').fill('123456');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(/\/profile$/);
-}
-
-function serviceClient() {
-  const env: Record<string, string> = {};
-  for (const line of readFileSync('.env.test', 'utf8').split('\n')) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 }
 
 test('driver applies, admin approves, non-admin gets 404', async ({ browser }) => {
@@ -125,7 +113,7 @@ test('driver applies, admin approves, non-admin gets 404', async ({ browser }) =
 
   // Admin: log in once so the profile exists, grant admin, review.
   await login(admin, '08000000003');
-  const { data, error } = await serviceClient()
+  const { data, error } = await localServiceClient()
     .from('profiles').update({ is_admin: true }).eq('phone', '+2348000000003').select('id');
   expect(error).toBeNull();
   expect(data).toHaveLength(1);

@@ -1,45 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { createClient } from '@supabase/supabase-js';
-import { deleteUserAndData } from '../../scripts/delete-user-core';
-
-// Reserved e2e phones (E.164 digits). Deleted before each run so every run starts fresh.
-const E2E_PHONES = ['2348000000001', '2348000000002', '2348000000003', '2348000000004', '2348000000005', '2348000000006'];
-
-function envFrom(file: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) out[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-  return out;
-}
-
-const LOCAL_HOSTS = ['127.0.0.1', 'localhost', 'host.docker.internal'];
-
-// This setup deletes users, so refuse to run against anything but the local stack.
-export function assertLocalSupabase(url: string | undefined): string {
-  let host: string;
-  try {
-    host = new URL(url ?? '').hostname;
-  } catch {
-    throw new Error(`e2e global setup: invalid Supabase URL "${url}"`);
-  }
-  if (!LOCAL_HOSTS.includes(host)) {
-    throw new Error(`e2e global setup refuses to delete users on non-local Supabase host "${host}"`);
-  }
-  return url!;
-}
+import { deleteE2eUsers } from './local-guard';
 
 export default async function globalSetup() {
-  // .env.test wins over the shell so an exported production URL/key is never picked up.
-  const e = { ...process.env, ...envFrom('.env.test') };
-  const url = assertLocalSupabase(e.SUPABASE_URL ?? e.NEXT_PUBLIC_SUPABASE_URL);
-  const db = createClient(url, e.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
-  if (error) throw error;
-  for (const u of data.users.filter((x) => E2E_PHONES.includes((x.phone ?? '').replace(/^\+/, '')))) {
-    await deleteUserAndData(db, u.id);
-  }
+  await deleteE2eUsers();
 }

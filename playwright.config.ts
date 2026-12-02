@@ -8,6 +8,7 @@ const executablePath = process.env.PW_CHROMIUM_PATH ?? (existsSync(preinstalled)
 export default defineConfig({
   testDir: 'tests/e2e',
   globalSetup: './tests/e2e/global-setup.ts',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   fullyParallel: false,
   workers: 1,
   use: { baseURL: 'http://localhost:3000', trace: 'retain-on-failure' },
