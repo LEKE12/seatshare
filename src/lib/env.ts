@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  NIN_HASH_SECRET: z.string().min(16),
+  IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
+  BANK_RESOLVER: z.enum(['fake']).default('fake'),
+});
+
+export type Env = z.infer<typeof schema>;
+
+// NEXT_PUBLIC_* values must be referenced literally so Next can inline them in the browser bundle.
+const parsed = schema.safeParse({
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  NIN_HASH_SECRET: process.env.NIN_HASH_SECRET,
+  IDENTITY_PROVIDER: process.env.IDENTITY_PROVIDER,
+  BANK_RESOLVER: process.env.BANK_RESOLVER,
+});
+
+if (!parsed.success) {
+  throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+}
+
+export const env: Env = parsed.data;
