@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Required for Tailwind v4 under Turbopack (from create-next-app).
   turbopack: {
     rules: {
       "*.css": {

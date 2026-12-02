@@ -22,7 +22,7 @@ const parsed = schema.safeParse({
 });
 
 if (!parsed.success) {
-  throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+  throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}. Run 'pnpm db:env' to generate .env.local and .env.test.`);
 }
 
 export const env: Env = parsed.data;
