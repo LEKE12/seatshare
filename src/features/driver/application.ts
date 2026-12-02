@@ -22,6 +22,9 @@ const PDF_KINDS: ReadonlyArray<DocumentKind> = ['vehicle_papers', 'insurance'];
 const DOCUMENT_KINDS: ReadonlyArray<DocumentKind> = ['vehicle_front', 'vehicle_back', 'vehicle_interior', 'vehicle_papers', 'insurance'];
 const PROVIDER_TIMEOUT_MS = 10_000;
 
+const MAX_FAILED_ATTEMPTS_24H = 5;
+export const TOO_MANY_ATTEMPTS = 'Too many attempts. Try again in 24 hours.';
+
 const fail = (message: string): StepResult => ({ ok: false, message });
 const UNVERIFIED = 'Please verify your identity first.';
 const UNAVAILABLE = 'Something went wrong, please try again.';
@@ -112,6 +115,19 @@ async function logAttempt(deps: Deps, userId: string, kind: 'drivers_licence' | 
   if (error) throw new Error(`Could not log verification attempt: ${error.message}`);
 }
 
+/** Failed lookups of this kind in the rolling 24h before deps.now(); errors don't count. */
+async function overAttemptCap(deps: Deps, userId: string, kind: 'drivers_licence' | 'bank_account'): Promise<boolean> {
+  const now = (deps.now ?? (() => new Date()))();
+  const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
+  const { count, error } = await deps.db
+    .from('verification_attempts')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId).eq('kind', kind).eq('result', 'failed')
+    .gte('created_at', since).lte('created_at', now.toISOString());
+  if (error) throw new Error(`Could not count verification attempts: ${error.message}`);
+  return (count ?? 0) >= MAX_FAILED_ATTEMPTS_24H;
+}
+
 export async function saveLicence(deps: Deps, userId: string, input: { licenceNumber: string }): Promise<StepResult> {
   const opened = await openForEdit(deps, userId);
   if (isStepResult(opened)) return opened;
@@ -120,6 +136,7 @@ export async function saveLicence(deps: Deps, userId: string, input: { licenceNu
   const parsed = licenceSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
   const licenceNumber = parsed.data.licenceNumber;
+  if (await overAttemptCap(deps, userId, 'drivers_licence')) return fail(TOO_MANY_ATTEMPTS);
 
   let result: LicenceResult;
   try {
@@ -215,10 +232,20 @@ export async function saveDocument(
     await db.storage.from('driver-docs').remove([path]);
     return fail(UNAVAILABLE);
   }
-  if (previous && previous.storage_path !== path) await db.storage.from('driver-docs').remove([previous.storage_path]);
 
+  // Atomic status-guarded touch; if a submit slipped in since openForEdit, undo the write.
   const err = await update(deps, app, {});
-  if (err) return fail(UNAVAILABLE);
+  if (err) {
+    if (previous) {
+      await db.from('driver_documents')
+        .upsert({ application_id: app.id, kind, storage_path: previous.storage_path }, { onConflict: 'application_id,kind' });
+    } else {
+      await db.from('driver_documents').delete().eq('application_id', app.id).eq('kind', kind);
+    }
+    await db.storage.from('driver-docs').remove([path]);
+    return err.code === 'locked' ? fail('Your application is under review.') : fail(UNAVAILABLE);
+  }
+  if (previous && previous.storage_path !== path) await db.storage.from('driver-docs').remove([previous.storage_path]);
   return { ok: true };
 }
 
@@ -235,6 +262,8 @@ export async function saveBankAccount(
   const accountNumber = String(input.accountNumber ?? '').trim();
   if (!NIGERIAN_BANKS.some((b) => b.code === bankCode)) return fail('Please choose your bank.');
   if (!/^\d{10}$/.test(accountNumber)) return fail('Account number must be 10 digits.');
+
+  if (await overAttemptCap(deps, userId, 'bank_account')) return fail(TOO_MANY_ATTEMPTS);
 
   let result: ResolveResult;
   try {

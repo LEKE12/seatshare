@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getIdentityProvider } from '@/features/identity/get-provider';
+import { codeForMessage } from './messages';
 import { getBankResolver } from './bank-resolver';
 import { saveBankAccount, saveDocument, saveLicence, saveVehicle, submitApplication, type StepResult } from './application';
 
@@ -14,7 +15,7 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? '');
 
 // Forms post straight to these actions (no client JS); the outcome comes back as a query string.
 function done(result: StepResult, section: string, to = '/driver/apply'): never {
-  const q = result.ok ? `saved=${section}` : `error=${encodeURIComponent(result.message)}&section=${section}`;
+  const q = result.ok ? `saved=${section}` : `error=${codeForMessage(result.message)}&section=${section}`;
   redirect(`${to}?${q}#${section}`);
 }
 

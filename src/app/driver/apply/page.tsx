@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { messageForCode } from '@/features/driver/messages';
 import { getApplication } from '@/features/driver/application';
 import { NIGERIAN_BANKS } from '@/features/driver/banks';
 import { submitBank, submitDocument, submitForReview, submitLicence, submitVehicle } from '@/features/driver/actions';
@@ -38,15 +39,17 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const app = await getApplication(createAdminSupabase(), userId);
   if (app?.status === 'submitted' || app?.status === 'approved') redirect('/driver/status');
 
-  const err = (s: string) => (sp.section === s ? sp.error : undefined);
+  const err = (s: string) => (sp.section === s ? messageForCode(sp.error) : undefined);
   const saved = (s: string) => sp.saved === s;
   const have = new Set(app?.documents.map((d) => d.kind));
 
   return (
     <main className="mx-auto w-full max-w-md p-6">
       <h1 className="text-2xl font-semibold">Become a driver</h1>
-      {app?.status === 'draft' && app.rejectionReason && (
-        <p className="mt-2 text-gray-700">Update what the reviewer asked for, then submit again.</p>
+      {app?.rejectionReason && (app.status === 'rejected' || app.status === 'draft') && (
+        <p className="mt-2 text-gray-700">
+          Reviewer note: {app.rejectionReason}. Update this, then submit again.
+        </p>
       )}
 
       <Section id="licence" title="1. Driver's licence" done={!!app?.licenceVerifiedAt} error={err('licence')} saved={saved('licence')}>

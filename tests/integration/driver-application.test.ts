@@ -180,4 +180,36 @@ describe('driver application', () => {
     const { data: files } = await db.storage.from('driver-docs').list(u);
     expect(files).toHaveLength(1);
   });
+
+  it('caps failed licence lookups at 5 per rolling 24h', async () => {
+    const u = await makeUser(TUNDE);
+    for (let i = 0; i < 5; i++) {
+      expect(await saveLicence(deps, u, { licenceNumber: 'NAM12345678' })).toEqual({ ok: false, message: "We couldn't verify that licence." });
+    }
+    expect(await saveLicence(deps, u, { licenceNumber: 'ABC12345678' })).toEqual({ ok: false, message: 'Too many attempts. Try again in 24 hours.' });
+    const { data } = await db.from('verification_attempts').select('id').eq('user_id', u);
+    expect(data).toHaveLength(5); // capped call did not reach the provider
+    const later = { ...deps, now: () => new Date('2026-12-03T11:00:00Z') };
+    expect(await saveLicence(later, u, { licenceNumber: 'ABC12345678' })).toEqual({ ok: true });
+  });
+
+  it('does not count provider errors towards the cap', async () => {
+    const u = await makeUser(TUNDE);
+    for (let i = 0; i < 6; i++) await saveLicence(deps, u, { licenceNumber: 'ERR12345678' });
+    expect(await saveLicence(deps, u, { licenceNumber: 'ABC12345678' })).toEqual({ ok: true });
+  });
+
+  it('caps failed bank lookups at 5 per rolling 24h', async () => {
+    const u = await makeUser(TUNDE);
+    for (let i = 0; i < 5; i++) {
+      expect(await saveBankAccount(deps, u, { bankCode: '058', accountNumber: '0345678901' })).toEqual({
+        ok: false, message: 'The account must be in your own name.',
+      });
+    }
+    expect(await saveBankAccount(deps, u, { bankCode: '058', accountNumber: '0234567890' })).toEqual({
+      ok: false, message: 'Too many attempts. Try again in 24 hours.',
+    });
+    const later = { ...deps, now: () => new Date('2026-12-03T11:00:00Z') };
+    expect(await saveBankAccount(later, u, { bankCode: '058', accountNumber: '0234567890' })).toEqual({ ok: true });
+  });
 });
