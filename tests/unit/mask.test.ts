@@ -17,6 +17,26 @@ describe("maskMessage", () => {
       "acct [number hidden] GTB",
     );
   });
+  it("hides numbers with multi-character separators", () => {
+    for (const t of [
+      "0803 - 123 - 4567",
+      "0803  123  4567",
+      "(0803) 123-4567",
+      "+234 (0) 803 123 4567",
+    ]) {
+      const r = maskMessage(t);
+      expect(r.body).toBe("[number hidden]");
+      expect(r.body).not.toMatch(/\d/);
+      expect(r.flagged).toBe(true);
+    }
+  });
+  it("does not treat dates and times as numbers", () => {
+    const t = "meet 2026-12-07 06:45";
+    expect(maskMessage(t)).toEqual({ body: t, flagged: false, reasons: [] });
+    const r = maskMessage("2026-12-07 0803 123 4567");
+    expect(r.body).toBe("2026-12-07 [number hidden]");
+    expect(r.flagged).toBe(true);
+  });
   it("hides emails without double-masking their digits", () => {
     const r = maskMessage("ada@example.com");
     expect(r.body).toBe("[email hidden]");

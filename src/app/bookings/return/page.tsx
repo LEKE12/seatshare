@@ -5,6 +5,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { confirmPayment } from '@/features/booking/confirm-payment';
+import { listMyBookings } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
 
 async function capturedKobo(db: ReturnType<typeof createAdminSupabase>, paymentId: string): Promise<number> {
@@ -23,10 +24,11 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   const { data: payment } = await db.from('payments').select('status, failure_reason, amount_kobo').eq('id', pay.id).single();
   const { data: rows } = await db
     .from('bookings')
-    .select('id, status, seat_price_kobo, booking_fee_kobo, trip_instances(departure_at)')
+    .select('id, status, seat_price_kobo, booking_fee_kobo')
     .eq('payment_id', pay.id);
   const bookings = rows ?? [];
-  const confirmed = bookings.filter((b) => b.status === 'confirmed');
+  const confirmedIds = new Set(bookings.filter((b) => b.status === 'confirmed').map((b) => b.id));
+  const confirmed = confirmedIds.size > 0 ? (await listMyBookings(db, userId, ['confirmed'])).filter((b) => confirmedIds.has(b.id)) : [];
   const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) + Number(b.booking_fee_kobo), 0);
 
   return (
@@ -48,10 +50,9 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
         <>
           <p className="mt-4">Your rides are confirmed.</p>
           <ul className="mt-2 space-y-1">
-            {confirmed.map((b) => {
-              const at = new Date((b.trip_instances as unknown as { departure_at: string }).departure_at);
-              return <li key={b.id}>{lagosDate(at)} {lagosTime(at)}</li>;
-            })}
+            {confirmed.map((b) => (
+              <li key={b.id}>{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)} · {b.pickupName} → {b.dropoffName}</li>
+            ))}
           </ul>
         </>
       )}

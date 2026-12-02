@@ -71,3 +71,37 @@ export async function listConfirmedBookings(
     past: all.filter((b) => b.departureAt <= now).reverse(),
   };
 }
+
+export type PendingRefunds = {
+  /** Bookings whose seat filled up before payment arrived (status refund_due). */
+  bookings: MyBooking[];
+  /** Captured payments that matched no booking (amount mismatch / paid after failure); amount from the ledger. */
+  payments: Array<{ paymentId: string; amountKobo: number; paidAt: Date | null }>;
+};
+
+/** Everything the passenger is owed a refund for. */
+export async function listPendingRefunds(db: SupabaseClient, passengerId: string): Promise<PendingRefunds> {
+  const bookings = await listMyBookings(db, passengerId, ['refund_due']);
+  const { data: pays } = await db
+    .from('payments')
+    .select('id, paid_at')
+    .eq('passenger_id', passengerId)
+    .eq('status', 'failed')
+    .in('failure_reason', ['amount_mismatch', 'paid_after_failure']);
+  const ids = (pays ?? []).map((p) => p.id as string);
+  if (ids.length === 0) return { bookings, payments: [] };
+  const { data: led } = await db
+    .from('ledger_entries')
+    .select('payment_id, credit_kobo')
+    .in('payment_id', ids)
+    .eq('account', 'refund_payable')
+    .is('booking_id', null);
+  const payments = (pays ?? [])
+    .map((p) => ({
+      paymentId: p.id as string,
+      amountKobo: (led ?? []).filter((l) => l.payment_id === p.id).reduce((a, l) => a + Number(l.credit_kobo), 0),
+      paidAt: p.paid_at ? new Date(p.paid_at as string) : null,
+    }))
+    .filter((p) => p.amountKobo > 0);
+  return { bookings, payments };
+}

@@ -1,5 +1,5 @@
 begin;
-select plan(43);
+select plan(48);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', '2348000001001', 'authenticated', 'authenticated'),
@@ -162,6 +162,25 @@ select is(has_function_privilege('anon', 'public.chat_last_messages(uuid[])', 'e
 select is(has_function_privilege('anon', 'public.can_view_trip(uuid, uuid)', 'execute')
   or has_function_privilege('authenticated', 'public.can_view_trip(uuid, uuid)', 'execute'), false, 'clients cannot execute can_view_trip');
 select is(has_table_privilege('authenticated', 'public.messages', 'insert'), false, 'authenticated has no insert privilege on messages');
+
+-- Paused driver: public trip invisible to others, still visible to the driver
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000000a6', '2348000001006', 'authenticated', 'authenticated');
+update public.profiles set gender = 'male', verification_status = 'verified', status = 'paused' where id = '00000000-0000-0000-0000-0000000000a6';
+insert into public.trips (id, driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, women_only, status) values
+  ('00000000-0000-0000-0000-00000000b006', '00000000-0000-0000-0000-0000000000a6', 'one_off', '10:45', '2026-12-20', 3, 4000, false, 'active');
+set local role anon;
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000b006'), 0, 'anon cannot see a paused driver''s public trip');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a4","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000b006'), 0, 'verified woman cannot see a paused driver''s public trip');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a6","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000b006'), 1, 'paused driver still sees own trip');
+reset role;
+
+select is(has_function_privilege('anon', 'public.post_trip(jsonb)', 'execute'), false, 'anon cannot execute post_trip');
+select is(has_function_privilege('authenticated', 'public.post_trip(jsonb)', 'execute'), false, 'authenticated cannot execute post_trip');
 
 select * from finish();
 rollback;

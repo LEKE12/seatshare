@@ -806,6 +806,7 @@ export type Database = {
         };
         Returns: string;
       };
+      driver_is_active: { Args: { p_driver: string }; Returns: boolean };
       instance_detail: {
         Args: {
           p_dropoff_position: number;
