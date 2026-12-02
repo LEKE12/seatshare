@@ -13,7 +13,8 @@
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
-    "db:env": "tsx scripts/db-env.ts"
+    "db:env": "tsx scripts/db-env.ts",
+    "admin:grant": "tsx scripts/grant-admin.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -1,8 +1,9 @@
 import 'server-only';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { NotAdminError, assertAdmin } from '@/features/admin/review';
 
 export async function requireUser(next?: string): Promise<{ userId: string; phone: string | null }> {
   const supabase = await createServerSupabase();
@@ -23,6 +24,18 @@ export async function requireVerified(): Promise<{ userId: string }> {
     .single();
   if (data?.verification_status !== 'verified') {
     redirect(data?.consent_at ? '/onboarding/verify' : '/onboarding/consent');
+  }
+  return { userId };
+}
+
+/** Non-admins (and signed-out users, via requireUser) never learn the admin pages exist: they get a 404. */
+export async function requireAdmin(): Promise<{ userId: string }> {
+  const { userId } = await requireUser();
+  try {
+    await assertAdmin(createAdminSupabase(), userId);
+  } catch (e) {
+    if (e instanceof NotAdminError) notFound();
+    throw e;
   }
   return { userId };
 }
