@@ -18,7 +18,7 @@ pnpm dev          # http://localhost:3000
 ```
 
 Studio, analytics, edge runtime, imgproxy, vector and the pooler are disabled in `supabase/config.jsonc`.
-Test phone numbers `08000000001` to `08000000004` (`+2348000000001`–`4`) accept OTP `123456` (no SMS is sent).
+Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accept OTP `123456` (no SMS is sent).
 
 ## Commands
 
@@ -29,10 +29,13 @@ Test phone numbers `08000000001` to `08000000004` (`+2348000000001`–`4`) accep
 | `pnpm test:unit` / `pnpm test:int` | Only `tests/unit` (no Docker) / only `tests/integration` |
 | `pnpm admin:grant <phone>` | Make an existing user an admin (e.g. `pnpm admin:grant 08000000003`); prints the target Supabase URL |
 | `pnpm user:delete <phone…>` | Delete users: their stored files, then the auth user (rows cascade); prints the target Supabase URL |
+| `pnpm trips:generate` | Create upcoming trip instances (next 14 days) for repeating trips; safe to re-run |
 | `pnpm test:e2e` | Playwright (uses preinstalled Chromium at `/opt/pw-browsers/chromium` if present) |
 | `pnpm db:reset` | Re-apply migrations and seed |
 | `pnpm db:test` | pgTAP tests (`supabase test db`) |
 | `pnpm build` | Production build |
+
+Payments use a fake checkout in development (`PAYMENT_PROVIDER=fake`): after "Pay" you land on `/dev/pay/<reference>`; "Pay (test)" posts a signed webhook to `APP_URL` (must match the app's URL, default `http://localhost:3000`).
 
 Environment variables are listed in `.env.example`. Never commit `.env.local` or `.env.test`.
 

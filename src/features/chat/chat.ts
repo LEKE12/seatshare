@@ -6,7 +6,7 @@ const DAY_MS = 24 * 3_600_000;
 export const CHAT_CLOSED = "This chat has closed.";
 const NOT_AVAILABLE = "This chat isn't available.";
 
-function displayName(
+export function displayName(
   p: { first_name: string | null; last_name: string | null } | undefined,
 ): string {
   const first = (p?.first_name ?? "").trim();

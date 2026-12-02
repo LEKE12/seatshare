@@ -32,7 +32,7 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
       <ul className="mt-6 space-y-4">
         {trips.map((t) => (
           <li key={t.id} className="rounded border border-gray-200 p-4">
-            <p className="font-medium">{t.stops.map((s) => s.name).join(' → ')}</p>
+            <Link href={`/drive/trips/${t.id}`} className="font-medium underline">{t.stops.map((s) => s.name).join(' → ')}</Link>
             <p className="mt-1 text-sm text-gray-700">
               {t.departureTime} ·{' '}
               {t.kind === 'one_off' ? t.oneOffDate : t.daysOfWeek.map((d) => DAY_NAMES[d - 1]).join(', ')}

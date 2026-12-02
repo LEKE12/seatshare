@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { displayName } from '@/features/chat/chat';
 
 const NOT_APPROVED = 'Only approved drivers can post trips.';
 
@@ -64,4 +65,91 @@ export async function listDriverTrips(db: SupabaseClient, driverId: string, now:
       nextDepartureAt: next ?? null,
     };
   });
+}
+
+export type DriverTripPassenger = {
+  bookingId: string;
+  name: string;
+  pickupName: string;
+  dropoffName: string;
+  conversationId: string | null;
+};
+export type DriverTripInstance = {
+  id: string;
+  departureAt: Date;
+  seatsOffered: number;
+  booked: number;
+  held: number;
+  passengers: DriverTripPassenger[];
+};
+export type DriverTripDetail = {
+  id: string;
+  stops: Array<{ position: number; name: string }>;
+  instances: DriverTripInstance[];
+};
+
+const UPCOMING_DAYS = 14;
+
+/** The driver's own trip with its upcoming instances; null for anyone else's trip (or a bad id). */
+export async function getDriverTripDetail(
+  db: SupabaseClient,
+  driverId: string,
+  tripId: string,
+  now: Date = new Date(),
+): Promise<DriverTripDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(String(tripId))) return null;
+  const { data: trip } = await db
+    .from('trips').select('id, driver_id, trip_stops(position, name)').eq('id', tripId).maybeSingle();
+  if (!trip || trip.driver_id !== driverId) return null;
+  const stops = [...(trip.trip_stops as Array<{ position: number; name: string }>)].sort((a, b) => a.position - b.position);
+
+  const until = new Date(now.getTime() + UPCOMING_DAYS * 24 * 3_600_000);
+  const { data: insts } = await db
+    .from('trip_instances').select('id, departure_at, seats_offered')
+    .eq('trip_id', tripId).eq('status', 'scheduled')
+    .gt('departure_at', now.toISOString()).lte('departure_at', until.toISOString())
+    .order('departure_at');
+  const instances = insts ?? [];
+  if (instances.length === 0) return { id: trip.id, stops, instances: [] };
+
+  const { data: bookings } = await db
+    .from('bookings')
+    .select('id, trip_instance_id, passenger_id, pickup_position, dropoff_position, status, hold_expires_at')
+    .in('trip_instance_id', instances.map((i) => i.id))
+    .in('status', ['confirmed', 'pending_payment']);
+  // Same live rule as search: confirmed, or pending with an unexpired hold.
+  const live = (bookings ?? []).filter(
+    (b) => b.status === 'confirmed' || new Date(b.hold_expires_at).getTime() > now.getTime(),
+  );
+  const passengerIds = [...new Set(live.filter((b) => b.status === 'confirmed').map((b) => b.passenger_id))];
+  const [{ data: profiles }, { data: convs }] = passengerIds.length
+    ? await Promise.all([
+        db.from('profiles').select('id, first_name, last_name').in('id', passengerIds),
+        db.from('conversations').select('id, passenger_id').eq('trip_id', tripId).in('passenger_id', passengerIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const stopName = (pos: number) => stops.find((s) => s.position === pos)?.name ?? '';
+
+  return {
+    id: trip.id,
+    stops,
+    instances: instances.map((i) => {
+      const mine = live.filter((b) => b.trip_instance_id === i.id);
+      const confirmed = mine.filter((b) => b.status === 'confirmed');
+      return {
+        id: i.id,
+        departureAt: new Date(i.departure_at),
+        seatsOffered: i.seats_offered,
+        booked: confirmed.length,
+        held: mine.length - confirmed.length,
+        passengers: confirmed.map((b) => ({
+          bookingId: b.id,
+          name: displayName((profiles ?? []).find((p) => p.id === b.passenger_id)),
+          pickupName: stopName(b.pickup_position),
+          dropoffName: stopName(b.dropoff_position),
+          conversationId: (convs ?? []).find((c) => c.passenger_id === b.passenger_id)?.id ?? null,
+        })),
+      };
+    }),
+  };
 }

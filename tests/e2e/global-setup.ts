@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 // Reserved e2e phones (E.164 digits). Deleted before each run so every run starts fresh.
-const E2E_PHONES = ['2348000000001', '2348000000002', '2348000000003', '2348000000004'];
+const E2E_PHONES = ['2348000000001', '2348000000002', '2348000000003', '2348000000004', '2348000000005', '2348000000006'];
 
 function envFrom(file: string): Record<string, string> {
   const out: Record<string, string> = {};
