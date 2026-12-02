@@ -7,6 +7,7 @@ const schema = z.object({
   NIN_HASH_SECRET: z.string().min(16),
   IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
   BANK_RESOLVER: z.enum(['fake']).default('fake'),
+  MAPS_PROVIDER: z.enum(['fake']).default('fake'),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -19,6 +20,7 @@ const parsed = schema.safeParse({
   NIN_HASH_SECRET: process.env.NIN_HASH_SECRET,
   IDENTITY_PROVIDER: process.env.IDENTITY_PROVIDER,
   BANK_RESOLVER: process.env.BANK_RESOLVER,
+  MAPS_PROVIDER: process.env.MAPS_PROVIDER,
 });
 
 if (!parsed.success) {
