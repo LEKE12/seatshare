@@ -3,18 +3,22 @@
 import { useEffect, useState, useTransition } from 'react';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { locationFreshness } from '@/features/tripday/freshness';
+import { applyLocation, shouldSubscribe, type LiveState } from '@/features/tripday/live-state';
 import { QUICK_MESSAGES } from '@/features/tripday/quick-texts';
 import { sendQuickMessageAction } from '@/features/tripday/actions';
 
 type Loc = { lat: number; lng: number; recordedAt: string };
 
 export function Live({
-  bookingId, instanceId, inProgress, initial, stops, staleSeconds,
+  bookingId, instanceId, bookingStatus, instanceStatus, initial, stops, staleSeconds,
 }: {
-  bookingId: string; instanceId: string; inProgress: boolean; initial: Loc | null;
+  bookingId: string; instanceId: string; bookingStatus: string; instanceStatus: string; initial: Loc | null;
   stops: Array<{ name: string; lat: number; lng: number }>; staleSeconds: number;
 }) {
-  const [loc, setLoc] = useState<Loc | null>(initial);
+  const [state, setState] = useState<LiveState>({ instanceStatus, loc: initial });
+  const { loc } = state;
+  const inProgress = state.instanceStatus === 'in_progress';
+  const subscribe = shouldSubscribe(true, state.instanceStatus);
   const [now, setNow] = useState(() => new Date());
   const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -25,7 +29,7 @@ export function Live({
   }, []);
 
   useEffect(() => {
-    if (!inProgress) return;
+    if (!subscribe) return;
     // Same pattern as chat: hand Realtime the user's token so RLS filters the events.
     const supabase = createBrowserSupabase();
     let channel: ReturnType<typeof supabase.channel> | undefined;
@@ -41,7 +45,7 @@ export function Live({
           { event: '*', schema: 'public', table: 'instance_locations', filter: `instance_id=eq.${instanceId}` },
           (payload) => {
             const r = payload.new as { lat: number; lng: number; recorded_at: string };
-            if (r?.recorded_at) setLoc({ lat: r.lat, lng: r.lng, recordedAt: r.recorded_at });
+            if (r?.recorded_at) setState((cur) => applyLocation(cur, { lat: r.lat, lng: r.lng, recordedAt: r.recorded_at }));
           },
         )
         .subscribe();
@@ -50,7 +54,7 @@ export function Live({
       cancelled = true;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [instanceId, inProgress]);
+  }, [instanceId, subscribe]);
 
   const f = locationFreshness(
     inProgress && loc ? { lat: loc.lat, lng: loc.lng, recordedAt: new Date(loc.recordedAt) } : null,
@@ -66,6 +70,12 @@ export function Live({
 
   return (
     <section className="mt-4 space-y-3">
+      <p>
+        {bookingStatus === 'boarded' ? 'You are on board.'
+          : inProgress ? 'The trip has started.'
+          : state.instanceStatus === 'completed' ? 'This trip has ended.'
+          : 'Booked. The driver has not started yet.'}
+      </p>
       <p className={f.state === 'live' ? 'font-medium text-green-700' : 'text-gray-700'}>{f.label}</p>
       <div className="flex flex-wrap gap-2">
         {QUICK_MESSAGES.passenger.map((t) => (

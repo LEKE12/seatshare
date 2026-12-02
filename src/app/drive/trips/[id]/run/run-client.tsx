@@ -70,7 +70,7 @@ export function RunClient({
       if (r.ok) {
         setMessage(`${r.passenger} is on board.`);
         setCode('');
-        setPassengers((cur) => cur.map((p) => (p.name === r.passenger && p.status === 'confirmed' ? { ...p, status: 'boarded' } : p)));
+        setPassengers((cur) => cur.map((p) => (p.bookingId === r.bookingId ? { ...p, status: 'boarded' } : p)));
       } else setMessage(r.message);
     });
   }

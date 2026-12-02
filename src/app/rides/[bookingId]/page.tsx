@@ -21,12 +21,7 @@ export default async function RidePage({ params }: { params: Promise<{ bookingId
       <h1 className="mt-2 text-2xl font-semibold">{v.pickupName} → {v.dropoffName}</h1>
       <p className="text-gray-700">Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)} · {v.driverName}</p>
       {v.car && <p className="text-sm text-gray-700">{v.car}</p>}
-      <p className="mt-2">
-        {v.bookingStatus === 'boarded' ? 'You are on board.'
-          : v.instanceStatus === 'in_progress' ? 'The trip has started.'
-          : v.instanceStatus === 'completed' ? 'This trip has ended.'
-          : live ? 'Booked. The driver has not started yet.' : 'This booking is not active.'}
-      </p>
+      {!live && <p className="mt-2">This booking is not active.</p>}
       {live && v.bookingStatus === 'confirmed' && (
         v.boardingCode ? (
           <div className="mt-4 rounded border p-4 text-center">
@@ -42,7 +37,8 @@ export default async function RidePage({ params }: { params: Promise<{ bookingId
         <Live
           bookingId={v.bookingId}
           instanceId={v.instanceId}
-          inProgress={v.instanceStatus === 'in_progress'}
+          bookingStatus={v.bookingStatus}
+          instanceStatus={v.instanceStatus}
           initial={v.location ? { lat: v.location.lat, lng: v.location.lng, recordedAt: v.location.recordedAt.toISOString() } : null}
           stops={v.stops}
           staleSeconds={v.staleSeconds}

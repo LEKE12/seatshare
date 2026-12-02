@@ -294,7 +294,11 @@ describe("boarding codes", () => {
       inst.id,
       passengers[0].code,
     );
-    expect(r).toEqual({ ok: true, passenger: "Ada O." });
+    expect(r).toEqual({
+      ok: true,
+      passenger: "Ada O.",
+      bookingId: expect.any(String),
+    });
     const { data: b } = await db
       .from("bookings")
       .select("status, boarded_at")
@@ -360,7 +364,7 @@ describe("boarding codes", () => {
         a.inst.id,
         a.passengers[0].code,
       ),
-    ).toEqual({ ok: true, passenger: "Ada O." });
+    ).toEqual({ ok: true, passenger: "Ada O.", bookingId: expect.any(String) });
   });
   it("another driver cannot board on this instance, and cancelled bookings do not match", async () => {
     const { driver, inst, dep, passengers } = await setup();

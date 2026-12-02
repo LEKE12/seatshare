@@ -10,7 +10,10 @@ export async function boardPassenger(
   driverId: string,
   instanceId: string,
   code: string,
-): Promise<{ ok: true; passenger: string } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; passenger: string; bookingId: string }
+  | { ok: false; message: string }
+> {
   const { db } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const generic = {
@@ -47,5 +50,9 @@ export async function boardPassenger(
     .select("first_name, last_name")
     .eq("id", b!.passenger_id)
     .maybeSingle();
-  return { ok: true, passenger: displayName(p ?? undefined) };
+  return {
+    ok: true,
+    passenger: displayName(p ?? undefined),
+    bookingId: r.booking_id!,
+  };
 }

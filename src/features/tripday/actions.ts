@@ -30,7 +30,10 @@ export async function updateLocationAction(
 export async function boardPassengerAction(
   instanceId: string,
   code: string,
-): Promise<{ ok: true; passenger: string } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; passenger: string; bookingId: string }
+  | { ok: false; message: string }
+> {
   const { userId } = await requireActive();
   return boardPassenger(
     { db: createAdminSupabase() },

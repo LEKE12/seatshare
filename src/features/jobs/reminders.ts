@@ -62,7 +62,7 @@ export const remindersJob: Job = {
               kind: "reminder",
               title:
                 kind === 60 ? "Ride in about an hour" : "Ride in 15 minutes",
-              body: `Your ride with ${driver} picks you up at ${r.r_pickup_name} at ${lagosTime(new Date(r.r_pickup_at))}. Boarding code ${r.r_code}.`,
+              body: `Your ride with ${driver} picks you up at ${r.r_pickup_name} at ${lagosTime(new Date(r.r_pickup_at))}.${r.r_code ? ` Boarding code ${r.r_code}.` : ""}`,
               url: `/rides/${r.r_booking}`,
             },
             { sms: kind === 60 },
