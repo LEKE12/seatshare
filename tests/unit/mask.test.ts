@@ -30,12 +30,23 @@ describe("maskMessage", () => {
       expect(r.flagged).toBe(true);
     }
   });
-  it("does not treat dates and times as numbers", () => {
-    const t = "meet 2026-12-07 06:45";
-    expect(maskMessage(t)).toEqual({ body: t, flagged: false, reasons: [] });
-    const r = maskMessage("2026-12-07 0803 123 4567");
-    expect(r.body).toBe("2026-12-07 [number hidden]");
+  it("masks date-shaped phone numbers", () => {
+    for (const t of [
+      "0803-12-34 5678",
+      "0803-12-34567",
+      "0803-12-34-567",
+      "1234-56-78 9012",
+      "0803-12-34 56:78",
+    ]) {
+      const r = maskMessage(t);
+      expect(r.body).not.toMatch(/\d{4}/);
+      expect(r.flagged).toBe(true);
+    }
+  });
+  it("masks ISO date+time text (accepted false positive)", () => {
+    const r = maskMessage("meet 2026-12-07 06:45");
     expect(r.flagged).toBe(true);
+    expect(r.body).toMatch(/\[number hidden\]/);
   });
   it("hides emails without double-masking their digits", () => {
     const r = maskMessage("ada@example.com");
