@@ -292,6 +292,147 @@ export type Database = {
         };
         Relationships: [];
       };
+      trip_instances: {
+        Row: {
+          departure_at: string;
+          id: string;
+          seats_offered: number;
+          status: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          departure_at: string;
+          id?: string;
+          seats_offered: number;
+          status?: string;
+          trip_id: string;
+        };
+        Update: {
+          departure_at?: string;
+          id?: string;
+          seats_offered?: number;
+          status?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "trip_instances_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      trip_stops: {
+        Row: {
+          km_from_start_m: number;
+          location: unknown;
+          minutes_from_start: number;
+          name: string;
+          place_id: string;
+          position: number;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          km_from_start_m: number;
+          location: unknown;
+          minutes_from_start: number;
+          name: string;
+          place_id: string;
+          position: number;
+          trip_id: string;
+        };
+        Update: {
+          km_from_start_m?: number;
+          location?: unknown;
+          minutes_from_start?: number;
+          name?: string;
+          place_id?: string;
+          position?: number;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "trip_stops_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      trips: {
+        Row: {
+          created_at: string;
+          days_of_week: number[] | null;
+          departure_time: string;
+          driver_id: string;
+          end_date: string | null;
+          has_ac: boolean;
+          id: string;
+          kind: string;
+          no_smoking: boolean;
+          one_off_date: string | null;
+          quiet_ride: boolean;
+          rate_per_km_kobo: number;
+          seats_offered: number;
+          start_date: string | null;
+          status: string;
+          visibility: string;
+          women_only: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          days_of_week?: number[] | null;
+          departure_time: string;
+          driver_id: string;
+          end_date?: string | null;
+          has_ac?: boolean;
+          id?: string;
+          kind: string;
+          no_smoking?: boolean;
+          one_off_date?: string | null;
+          quiet_ride?: boolean;
+          rate_per_km_kobo: number;
+          seats_offered: number;
+          start_date?: string | null;
+          status?: string;
+          visibility?: string;
+          women_only?: boolean;
+        };
+        Update: {
+          created_at?: string;
+          days_of_week?: number[] | null;
+          departure_time?: string;
+          driver_id?: string;
+          end_date?: string | null;
+          has_ac?: boolean;
+          id?: string;
+          kind?: string;
+          no_smoking?: boolean;
+          one_off_date?: string | null;
+          quiet_ride?: boolean;
+          rate_per_km_kobo?: number;
+          seats_offered?: number;
+          start_date?: string | null;
+          status?: string;
+          visibility?: string;
+          women_only?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "trips_driver_id_fkey";
+            columns: ["driver_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       verification_attempts: {
         Row: {
           created_at: string;
@@ -337,6 +478,8 @@ export type Database = {
     };
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      post_trip: { Args: { payload: Json }; Returns: string };
     };
     Enums: {
       account_status: "active" | "paused" | "removed";

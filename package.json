@@ -17,7 +17,8 @@
     "db:test": "supabase test db",
     "db:env": "tsx scripts/db-env.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
-    "user:delete": "tsx scripts/delete-user.ts"
+    "user:delete": "tsx scripts/delete-user.ts",
+    "trips:generate": "tsx scripts/generate-instances.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
