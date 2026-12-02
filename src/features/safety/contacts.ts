@@ -18,7 +18,7 @@ export async function addEmergencyContact(
     .insert({ user_id: userId, name, phone });
   if (error) {
     // 23514 comes from the max-3 trigger.
-    return { ok: false, message: error.code === "23514" || error.message.includes("MAX_CONTACTS") ? MAX_CONTACTS_MESSAGE : GENERIC };
+    return { ok: false, message: error.message.includes("MAX_CONTACTS") ? MAX_CONTACTS_MESSAGE : GENERIC };
   }
   return { ok: true };
 }

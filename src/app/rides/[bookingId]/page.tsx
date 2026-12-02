@@ -15,6 +15,8 @@ export default async function RidePage({ params }: { params: Promise<{ bookingId
   const now = new Date();
   const v = await getRideView(createAdminSupabase(), userId, bookingId, now);
   if (!v) notFound();
+  const { count: contactCount } = await createAdminSupabase()
+    .from('emergency_contacts').select('id', { count: 'exact', head: true }).eq('user_id', userId);
   const live = v.bookingStatus === 'confirmed' || v.bookingStatus === 'boarded';
   return (
     <main className="mx-auto w-full max-w-md p-6">
@@ -44,6 +46,7 @@ export default async function RidePage({ params }: { params: Promise<{ bookingId
           initial={v.location ? { lat: v.location.lat, lng: v.location.lng, recordedAt: v.location.recordedAt.toISOString() } : null}
           stops={v.stops}
           staleSeconds={v.staleSeconds}
+          contactCount={contactCount ?? 0}
         />
       )}
     </main>

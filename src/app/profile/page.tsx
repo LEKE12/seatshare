@@ -12,6 +12,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     .from('profiles').select('first_name, last_name, photo_path, verification_status').eq('id', userId).single();
   const { count: unread } = await db
     .from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).is('read_at', null);
+  const { count: contacts } = await db
+    .from('emergency_contacts').select('id', { count: 'exact', head: true }).eq('user_id', userId);
   const verified = p?.verification_status === 'verified';
   const isDriver = verified && (await canPostTrips(db, userId)).ok;
   const photoUrl = p?.photo_path
@@ -37,6 +39,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </Link>
           <Link href="/messages" className="mt-3 block w-full rounded border border-black p-3 text-center">
             Messages
+          </Link>
+          <Link href="/profile/emergency-contacts" className="mt-3 block w-full rounded border border-black p-3 text-center">
+            Emergency contacts ({contacts ?? 0})
           </Link>
           {isDriver ? (
             <Link href="/drive" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">

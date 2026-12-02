@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { createShareLinkAction, raiseEmergencyAction } from './actions';
 
 /** "Emergency" button opening a sheet: call 112 / 767, or alert contacts and SeatShare. Never needs an active account. */
-export function EmergencySheet({ bookingId, instanceId }: { bookingId?: string; instanceId?: string }) {
+export function EmergencySheet({ bookingId, instanceId, contactCount }: { bookingId?: string; instanceId?: string; contactCount: number }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -14,7 +15,7 @@ export function EmergencySheet({ bookingId, instanceId }: { bookingId?: string; 
       start(async () => {
         try {
           const r = await raiseEmergencyAction({ bookingId, instanceId, lat, lng });
-          setNote(r.contactsAlerted > 0 ? `We alerted ${r.contactsAlerted} of your contacts and SeatShare.` : 'We alerted SeatShare. Add emergency contacts in your profile so we can text them too.');
+          setNote(r.contactsAlerted > 0 ? `We alerted ${r.contactsAlerted} of your contacts and SeatShare.` : 'We alerted SeatShare.');
         } catch {
           setNote('Could not send the alert. Call 112 now.');
         }
@@ -38,6 +39,11 @@ export function EmergencySheet({ bookingId, instanceId }: { bookingId?: string; 
           <button type="button" disabled={pending} onClick={alertNow} className="w-full rounded bg-red-700 p-3 font-medium text-white disabled:opacity-50">
             Alert my contacts and SeatShare
           </button>
+          {contactCount === 0 && (
+            <p className="text-sm">
+              You have no emergency contacts, so no one will be texted. <Link href="/profile/emergency-contacts" className="underline">Add contacts</Link>
+            </p>
+          )}
           {note && <p role="status" className="text-sm">{note}</p>}
           <button type="button" onClick={() => setOpen(false)} className="text-sm underline">Close</button>
         </div>

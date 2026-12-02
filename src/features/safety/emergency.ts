@@ -44,10 +44,11 @@ export async function raiseEmergency(
   let bookingId: string | null = null;
   let instanceId: string | null = null;
   let asDriver = false;
+  let linkable = false;
   try {
     if (ctx.bookingId && UUID.test(ctx.bookingId)) {
-      const { data: b } = await db.from("bookings").select("id, passenger_id, trip_instance_id").eq("id", ctx.bookingId).maybeSingle();
-      if (b && b.passenger_id === userId) { bookingId = b.id; instanceId = b.trip_instance_id; }
+      const { data: b } = await db.from("bookings").select("id, passenger_id, status, trip_instance_id").eq("id", ctx.bookingId).maybeSingle();
+      if (b && b.passenger_id === userId) { bookingId = b.id; instanceId = b.trip_instance_id; linkable = b.status === "confirmed" || b.status === "boarded"; }
     } else if (ctx.instanceId && UUID.test(ctx.instanceId)) {
       const { data: i } = await db.from("trip_instances").select("id, trips!inner(driver_id)").eq("id", ctx.instanceId).maybeSingle();
       if (i && (i.trips as unknown as { driver_id: string }).driver_id === userId) { instanceId = i.id; asDriver = true; }
@@ -70,7 +71,7 @@ export async function raiseEmergency(
     if (asDriver && instanceId) {
       const stop = await lastKnownStop(db, instanceId);
       text = `SeatShare alert: ${who} pressed the emergency button while driving.${stop ? ` Last known location near ${stop}.` : ""} If you can't reach them, call 112.`;
-    } else if (bookingId) {
+    } else if (bookingId && linkable) {
       const url = shareUrl(appUrl, await getOrCreateToken(db, bookingId));
       text = `SeatShare alert: ${who} pressed the emergency button during a ride. Live trip: ${url}. If you can't reach them, call 112.`;
     } else {
@@ -101,9 +102,16 @@ export async function raiseEmergency(
           title: "Emergency alert",
           body: `${who} pressed the emergency button.`,
           url: "/admin/alerts",
-        }, { sms: true });
+        });
       } catch (e) {
         console.error("emergency admin notify failed:", e);
+      }
+      try {
+        const { data: ap } = await db.from("profiles").select("phone").eq("id", a.id).maybeSingle();
+        if (ap?.phone && !ap.phone.startsWith("removed-"))
+          await notifier.sms(ap.phone, `Emergency alert: ${who} pressed the emergency button. /admin/alerts`);
+      } catch (e) {
+        console.error("emergency admin sms failed:", e);
       }
     }
   } catch (e) {

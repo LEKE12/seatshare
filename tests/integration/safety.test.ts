@@ -135,6 +135,9 @@ async function pay(
   };
 }
 
+const RUN = String(randomInt(0, 1_000_000)).padStart(6, "0");
+const local = (n: number) => `0803${RUN}${n}`;
+const intl = (n: number) => `+234803${RUN}${n}`;
 const APP_URL = "http://localhost:3000";
 const deps = (now: Date) => ({
   db,
@@ -209,6 +212,51 @@ describe("share link", () => {
   });
 });
 
+describe("share link follows the booking", () => {
+  async function linked() {
+    const s = await setup();
+    const url = ((await createShareLink(deps(NOW), s.passenger, s.bookingId)) as { url: string }).url;
+    return { ...s, token: url.split("/").pop()! };
+  }
+  it("is dead once the booking is cancelled", async () => {
+    const s = await linked();
+    expect(await readShareLink(db, s.token, NOW)).not.toBeNull();
+    await db.from("bookings").update({ status: "cancelled_by_passenger" }).eq("id", s.bookingId);
+    expect(await readShareLink(db, s.token, NOW)).toBeNull();
+  });
+  it("shows ended with no location after drop-off, then expires after 1 h", async () => {
+    const s = await linked();
+    await startTrip(deps(at(s.dep, 0)), s.driver, s.inst.id);
+    const xy = (await db.rpc("trip_stops_xy", { p_trip: s.tripId })).data![0];
+    await updateLocation(deps(at(s.dep, 1)), s.driver, s.inst.id, { lat: xy.lat, lng: xy.lng, accuracyM: 5 });
+    await db.from("bookings").update({ status: "completed", dropped_at: at(s.dep, 30).toISOString() }).eq("id", s.bookingId);
+    const r = await readShareLink(db, s.token, at(s.dep, 31));
+    expect(r).toMatchObject({ status: "ended", freshness: { state: "none" } });
+    expect(await readShareLink(db, s.token, at(s.dep, 30 + 59))).not.toBeNull();
+    expect(await readShareLink(db, s.token, at(s.dep, 30 + 61))).toBeNull();
+  });
+  it("emergency on a cancelled booking texts no link", async () => {
+    const s = await setup();
+    await addEmergencyContact(deps(NOW), s.passenger, { name: "Mum", phone: local(9) });
+    await db.from("bookings").update({ status: "cancelled_by_passenger" }).eq("id", s.bookingId);
+    expect(await raiseEmergency(deps(NOW), s.passenger, { bookingId: s.bookingId })).toEqual({ ok: true, contactsAlerted: 1 });
+    const m = await outbox({ phone: intl(9) });
+    expect(m[0].body).toBe("SeatShare alert: Ada O. pressed the emergency button. If you can't reach them, call 112.");
+    const { data } = await db.from("share_links").select("token").eq("booking_id", s.bookingId);
+    expect(data).toHaveLength(0);
+  });
+  it("admin SMS still goes out when push fails", async () => {
+    const s = await setup();
+    const admin = await makeUser();
+    await db.from("profiles").update({ is_admin: true }).eq("id", admin);
+    const base = new FakeNotifier(db);
+    const noPush = { push: async () => { throw new Error("push down"); }, sms: base.sms.bind(base) };
+    await raiseEmergency({ ...deps(NOW), notifier: noPush }, s.passenger, {});
+    const { data: prof } = await db.from("profiles").select("phone").eq("id", admin).single();
+    expect(await outbox({ phone: prof!.phone! })).toHaveLength(1);
+  });
+});
+
 describe("emergency contacts", () => {
   it("normalises the phone, rejects bad ones and a fourth contact", async () => {
     const u = await makeUser();
@@ -229,14 +277,14 @@ describe("emergency contacts", () => {
 describe("raiseEmergency", () => {
   it("passenger: texts each contact the share url, creates an alert and notifies admins", async () => {
     const s = await setup();
-    await addEmergencyContact(deps(NOW), s.passenger, { name: "Mum", phone: "08031230001" });
-    await addEmergencyContact(deps(NOW), s.passenger, { name: "Dad", phone: "08031230002" });
+    await addEmergencyContact(deps(NOW), s.passenger, { name: "Mum", phone: local(1) });
+    await addEmergencyContact(deps(NOW), s.passenger, { name: "Dad", phone: local(2) });
     const admin = await makeUser();
     await db.from("profiles").update({ is_admin: true }).eq("id", admin);
     const r = await raiseEmergency(deps(NOW), s.passenger, { bookingId: s.bookingId, lat: 6.5, lng: 3.4 });
     expect(r).toEqual({ ok: true, contactsAlerted: 2 });
     const { data: link } = await db.from("share_links").select("token").eq("booking_id", s.bookingId).single();
-    for (const p of ["+2348031230001", "+2348031230002"]) {
+    for (const p of [intl(1), intl(2)]) {
       const m = await outbox({ phone: p });
       expect(m).toHaveLength(1);
       expect(m[0].body).toBe(
@@ -257,13 +305,13 @@ describe("raiseEmergency", () => {
 
   it("driver: no passenger link, 'while driving' with the last known stop", async () => {
     const s = await setup();
-    await addEmergencyContact(deps(NOW), s.driver, { name: "Wife", phone: "08031230003" });
+    await addEmergencyContact(deps(NOW), s.driver, { name: "Wife", phone: local(3) });
     await startTrip(deps(at(s.dep, 0)), s.driver, s.inst.id);
     const xy = (await db.rpc("trip_stops_xy", { p_trip: s.tripId })).data![0];
     await updateLocation(deps(at(s.dep, 1)), s.driver, s.inst.id, { lat: xy.lat, lng: xy.lng, accuracyM: 5 });
     const r = await raiseEmergency(deps(at(s.dep, 2)), s.driver, { instanceId: s.inst.id });
     expect(r).toEqual({ ok: true, contactsAlerted: 1 });
-    const m = await outbox({ phone: "+2348031230003" });
+    const m = await outbox({ phone: intl(3) });
     expect(m[0].body).toMatch(/^SeatShare alert: Bisi L\. pressed the emergency button while driving\. Last known location near .+\. If you can't reach them, call 112\.$/);
     expect(m[0].body).not.toContain("/share/");
     const { data: alerts } = await db.from("emergency_alerts").select("instance_id, booking_id").eq("user_id", s.driver);
@@ -272,8 +320,8 @@ describe("raiseEmergency", () => {
 
   it("works for a paused user, ignores someone else's trip context, and survives a failing send", async () => {
     const s = await setup();
-    await addEmergencyContact(deps(NOW), s.passenger, { name: "Mum", phone: "08031230004" });
-    await addEmergencyContact(deps(NOW), s.passenger, { name: "Dad", phone: "08031230005" });
+    await addEmergencyContact(deps(NOW), s.passenger, { name: "Mum", phone: local(4) });
+    await addEmergencyContact(deps(NOW), s.passenger, { name: "Dad", phone: local(5) });
     await db.from("profiles").update({ status: "paused" }).eq("id", s.passenger);
     const stranger = await makeUser();
     const r0 = await raiseEmergency(deps(NOW), stranger, { bookingId: s.bookingId });
@@ -284,13 +332,13 @@ describe("raiseEmergency", () => {
     const flaky = {
       push: base.push.bind(base),
       sms: async (phone: string, text: string) => {
-        if (phone === "+2348031230004") throw new Error("boom");
+        if (phone === intl(4)) throw new Error("boom");
         await base.sms(phone, text);
       },
     };
     const r = await raiseEmergency({ ...deps(NOW), notifier: flaky }, s.passenger, { bookingId: s.bookingId });
     expect(r).toEqual({ ok: true, contactsAlerted: 1 });
-    expect(await outbox({ phone: "+2348031230005" })).toHaveLength(1);
+    expect(await outbox({ phone: intl(5) })).toHaveLength(1);
   });
 
   it("an admin resolves an alert with a note and it is audited", async () => {

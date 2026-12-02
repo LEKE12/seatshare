@@ -11,10 +11,10 @@ import { EmergencySheet, ShareTripButton } from '@/features/safety/emergency-she
 type Loc = { lat: number; lng: number; recordedAt: string };
 
 export function Live({
-  bookingId, instanceId, bookingStatus, instanceStatus, initial, stops, staleSeconds,
+  bookingId, instanceId, bookingStatus, instanceStatus, initial, stops, staleSeconds, contactCount,
 }: {
   bookingId: string; instanceId: string; bookingStatus: string; instanceStatus: string; initial: Loc | null;
-  stops: Array<{ name: string; lat: number; lng: number }>; staleSeconds: number;
+  stops: Array<{ name: string; lat: number; lng: number }>; staleSeconds: number; contactCount: number;
 }) {
   const [state, setState] = useState<LiveState>({ instanceStatus, loc: initial });
   const { loc } = state;
@@ -85,7 +85,7 @@ export function Live({
       </div>
       {note && <p role="status" className="text-sm">{note}</p>}
       <ShareTripButton bookingId={bookingId} />
-      <EmergencySheet bookingId={bookingId} />
+      <EmergencySheet bookingId={bookingId} contactCount={contactCount} />
     </section>
   );
 }

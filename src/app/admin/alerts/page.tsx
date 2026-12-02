@@ -13,9 +13,10 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const { data } = await db
     .from('emergency_alerts')
     .select('id, user_id, instance_id, lat, lng, created_at, status, note, resolved_at')
+    .order('status', { ascending: true })
     .order('created_at', { ascending: false })
     .limit(200);
-  const rows = [...(data ?? [])].sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open'));
+  const rows = data ?? []; // 'open' sorts before 'resolved'
   const ids = [...new Set(rows.map((r) => r.user_id))];
   const { data: profiles } = ids.length ? await db.from('profiles').select('id, first_name, last_name, phone').in('id', ids) : { data: [] };
   return (

@@ -87,12 +87,14 @@ export async function readShareLink(
   const { data: link } = await db
     .from("share_links")
     .select(
-      "bookings!inner(trip_instance_id, trip_instances!inner(trip_id, status, ended_at, trips!inner(driver_id)))",
+      "bookings!inner(status, dropped_at, trip_instance_id, trip_instances!inner(trip_id, status, ended_at, trips!inner(driver_id)))",
     )
     .eq("token", token)
     .maybeSingle();
   if (!link) return null;
   const b = link.bookings as unknown as {
+    status: string;
+    dropped_at: string | null;
     trip_instance_id: string;
     trip_instances: {
       trip_id: string;
@@ -103,12 +105,11 @@ export async function readShareLink(
   };
   const inst = b.trip_instances;
   if (inst.status === "cancelled") return null;
-  if (
-    inst.status === "completed" &&
-    inst.ended_at &&
-    now.getTime() - new Date(inst.ended_at).getTime() > HOUR_MS
-  )
-    return null;
+  // Only a passenger still on the trip (or just dropped off) keeps a working link.
+  const rode = b.status === "completed";
+  if (b.status !== "confirmed" && b.status !== "boarded" && !rode) return null;
+  const since = rode ? (b.dropped_at ?? inst.ended_at) : inst.status === "completed" ? inst.ended_at : null;
+  if (since && now.getTime() - new Date(since).getTime() > HOUR_MS) return null;
   const [policy, { data: driver }, { data: app }, { data: loc }, { data: stopRows }] =
     await Promise.all([
       getPolicySettings(db),
@@ -121,7 +122,11 @@ export async function readShareLink(
     .sort((a, c) => a.stop_position - c.stop_position)
     .map((s) => ({ name: s.stop_name, lat: s.lat, lng: s.lng }));
   const status: SharedTrip["status"] =
-    inst.status === "in_progress" ? "on_the_way" : inst.status === "completed" ? "ended" : "waiting";
+    rode || inst.status === "completed"
+      ? "ended"
+      : inst.status === "in_progress"
+        ? "on_the_way"
+        : "waiting";
   const freshness = locationFreshness(
     status === "on_the_way" && loc
       ? { lat: loc.lat, lng: loc.lng, recordedAt: new Date(loc.recorded_at) }
@@ -132,7 +137,7 @@ export async function readShareLink(
   );
   return {
     driver: firstAndInitial(driver),
-    car: app ? `${app.colour} ${app.make} ${app.model}` : "",
+    car: app ? [app.colour, app.make, app.model].filter(Boolean).join(" ") : "",
     plate: app?.plate ?? "",
     route: stops.length ? `${stops[0]!.name} → ${stops[stops.length - 1]!.name}` : "",
     status,

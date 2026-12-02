@@ -18,10 +18,10 @@ function lagosClock(d: Date): string {
 }
 
 export function RunClient({
-  instanceId, status: initialStatus, stops, passengers: initialPassengers, arrivals: initialArrivals, noShowWaitMinutes,
+  instanceId, status: initialStatus, stops, passengers: initialPassengers, arrivals: initialArrivals, noShowWaitMinutes, contactCount,
 }: {
   instanceId: string; status: string; stops: Stop[]; passengers: Passenger[];
-  arrivals: Record<number, string>; noShowWaitMinutes: number;
+  arrivals: Record<number, string>; noShowWaitMinutes: number; contactCount: number;
 }) {
   const [arrivals, setArrivals] = useState(initialArrivals);
   const [clock, setClock] = useState(() => Date.now());
@@ -160,7 +160,7 @@ export function RunClient({
         </>
       )}
       {status !== 'scheduled' && status !== 'in_progress' && <p className="text-gray-700">This trip is {status.replace('_', ' ')}.</p>}
-      {status !== 'completed' && <EmergencySheet instanceId={instanceId} />}
+      {status !== 'completed' && status !== 'cancelled' && <EmergencySheet instanceId={instanceId} contactCount={contactCount} />}
       <div>
         <h2 className="text-lg font-medium">Passengers by stop</h2>
         {stops.map((s) => {
