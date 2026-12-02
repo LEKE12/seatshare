@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
-import { getMapsProvider } from '@/features/maps/get-provider';
 import { getInstanceDetail } from '@/features/search/search';
 import { ResultCard } from '@/app/search/result-card';
 
@@ -15,7 +14,7 @@ export default async function TripPage({
   const supabase = await createServerSupabase();
   const viewerId = (await supabase.auth.getUser()).data.user?.id ?? null;
   const db = createAdminSupabase();
-  const detail = await getInstanceDetail({ db, maps: getMapsProvider() }, viewerId, instanceId, Number(sp.p), Number(sp.d));
+  const detail = await getInstanceDetail({ db }, viewerId, instanceId, Number(sp.p), Number(sp.d));
   if (!detail) notFound();
 
   let verified = false;
@@ -23,6 +22,10 @@ export default async function TripPage({
     const { data } = await db.from('profiles').select('verification_status').eq('id', viewerId).maybeSingle();
     verified = data?.verification_status === 'verified';
   }
+
+  const { data: trip } = await db.from('trip_instances').select('trips(kind)').eq('id', instanceId).maybeSingle();
+  const repeating = (trip?.trips as unknown as { kind: string } | null)?.kind === 'repeating';
+  const book = (period: string) => `/checkout?i=${instanceId}&p=${detail.pickupPosition}&d=${detail.dropoffPosition}&period=${period}`;
 
   return (
     <main className="mx-auto w-full max-w-md p-6">
@@ -36,7 +39,6 @@ export default async function TripPage({
           </li>
         ))}
       </ol>
-      {/* Booking buttons arrive with Task 6. */}
       {!viewerId ? (
         <Link href={`/login?next=${encodeURIComponent(`/trips/${instanceId}?p=${sp.p}&d=${sp.d}`)}`} className="mt-6 block rounded bg-black p-3 text-center text-white">
           Log in to book
@@ -45,7 +47,19 @@ export default async function TripPage({
         <Link href="/onboarding/verify" className="mt-6 block rounded bg-black p-3 text-center text-white">
           Verify your identity to book
         </Link>
-      ) : null}
+      ) : detail.result.seatsLeft > 0 ? (
+        <div className="mt-6 space-y-2">
+          <Link href={book('day')} className="block rounded bg-black p-3 text-center text-white">Book this ride</Link>
+          {repeating && (
+            <>
+              <Link href={book('week')} className="block rounded border border-black p-3 text-center">Book 1 week</Link>
+              <Link href={book('month')} className="block rounded border border-black p-3 text-center">Book 1 month</Link>
+            </>
+          )}
+        </div>
+      ) : (
+        <p className="mt-6 text-center text-gray-700">This ride is full.</p>
+      )}
     </main>
   );
 }

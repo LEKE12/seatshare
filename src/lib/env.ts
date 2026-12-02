@@ -8,6 +8,8 @@ const schema = z.object({
   IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
   BANK_RESOLVER: z.enum(['fake']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake']).default('fake'),
+  PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  APP_URL: z.string().url().default('http://localhost:3000'),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -21,6 +23,8 @@ const parsed = schema.safeParse({
   IDENTITY_PROVIDER: process.env.IDENTITY_PROVIDER,
   BANK_RESOLVER: process.env.BANK_RESOLVER,
   MAPS_PROVIDER: process.env.MAPS_PROVIDER,
+  PAYMENT_PROVIDER: process.env.PAYMENT_PROVIDER,
+  APP_URL: process.env.APP_URL,
 });
 
 if (!parsed.success) {

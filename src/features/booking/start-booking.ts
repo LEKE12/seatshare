@@ -1,0 +1,54 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { env } from '@/lib/env';
+import { getPricingSettings } from '@/features/pricing/settings';
+import type { PaymentProvider } from './payments/provider';
+import { quoteBooking, type BookingPeriod } from './quote';
+
+type Deps = { db: SupabaseClient; payments: PaymentProvider; now?: () => Date };
+type Input = { instanceId: string; pickupPosition: number; dropoffPosition: number; period: BookingPeriod; expectedTotalKobo: number };
+
+const GENERIC = 'Something went wrong, please try again.';
+const DB_ERRORS: Record<string, string> = {
+  FULL: 'This ride just filled up.',
+  ALREADY_BOOKED: 'You already have a seat on this ride.',
+  DEPARTED: 'This ride has already left.',
+};
+
+export async function startBooking(
+  deps: Deps,
+  passengerId: string,
+  input: Input,
+): Promise<{ ok: true; reference: string; authorizationUrl: string } | { ok: false; message: string }> {
+  const { db, payments } = deps;
+  const now = (deps.now ?? (() => new Date()))();
+  const quoted = await quoteBooking({ db, now: () => now }, passengerId, input);
+  if (!quoted.ok) return quoted;
+  const { quote } = quoted;
+  if (!Number.isInteger(input.expectedTotalKobo) || quote.totalKobo !== input.expectedTotalKobo) {
+    return { ok: false, message: 'Prices or seats changed. Please review again.' };
+  }
+
+  const settings = await getPricingSettings(db);
+  const reference = `ss_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
+  const { error } = await db.rpc('create_booking_hold', {
+    p_reference: reference, p_passenger: passengerId, p_provider: payments.name, p_now: now.toISOString(),
+    p_hold_minutes: settings.holdMinutes,
+    p_items: quote.lines.map((l) => ({
+      instance_id: l.instanceId, pickup_position: quote.pickupPosition, dropoff_position: quote.dropoffPosition,
+      segment_m: quote.segmentM, seat_price_kobo: l.seatPriceKobo, booking_fee_kobo: l.bookingFeeKobo,
+    })),
+  });
+  if (error) return { ok: false, message: DB_ERRORS[error.message] ?? GENERIC };
+
+  try {
+    const { authorizationUrl } = await payments.initializeCharge({
+      reference, amountKobo: quote.totalKobo, passengerId,
+      callbackUrl: `${env.APP_URL}/bookings/return?reference=${reference}`,
+    });
+    return { ok: true, reference, authorizationUrl };
+  } catch {
+    return { ok: false, message: GENERIC };
+  }
+}

@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(25);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', '2348000001001', 'authenticated', 'authenticated'),
@@ -25,6 +25,16 @@ insert into public.trip_stops (trip_id, position, place_id, name, location, km_f
 insert into public.trip_instances (trip_id, departure_at, seats_offered) values
   ('00000000-0000-0000-0000-00000000b001', '2026-12-20T05:45:00Z', 3),
   ('00000000-0000-0000-0000-00000000b002', '2026-12-20T06:45:00Z', 3);
+-- bookings fixtures: a4 has a booking (own payment) on b001's instance; a2 has one too; a3 drives b001
+insert into public.payments (id, reference, passenger_id, amount_kobo, provider) values
+  ('00000000-0000-0000-0000-00000000c001', 'ss_pgtap_a4', '00000000-0000-0000-0000-0000000000a4', 15000, 'fake'),
+  ('00000000-0000-0000-0000-00000000c002', 'ss_pgtap_a2', '00000000-0000-0000-0000-0000000000a2', 15000, 'fake');
+insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, hold_expires_at)
+  select '00000000-0000-0000-0000-00000000c001', i.id, '00000000-0000-0000-0000-0000000000a4', 0, 0, 1000, 5000, 10000, now() + interval '15 minutes'
+  from public.trip_instances i where i.trip_id = '00000000-0000-0000-0000-00000000b001';
+insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, hold_expires_at)
+  select '00000000-0000-0000-0000-00000000c002', i.id, '00000000-0000-0000-0000-0000000000a2', 0, 0, 1000, 5000, 10000, now() + interval '15 minutes'
+  from public.trip_instances i where i.trip_id = '00000000-0000-0000-0000-00000000b001';
 
 -- 1. seeded row
 select results_eq(
@@ -88,6 +98,34 @@ select throws_ok(
   $$insert into public.trips (driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo)
     values ('00000000-0000-0000-0000-0000000000a3', 'one_off', '06:45', '2026-12-20', 3, 4000)$$,
   '42501', null, 'authenticated cannot insert into trips');
+
+-- 10. a passenger sees only their own payments and bookings
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a4","role":"authenticated"}';
+select results_eq($$select reference from public.payments$$, array['ss_pgtap_a4'], 'passenger sees own payment only');
+select results_eq($$select passenger_id::text from public.bookings$$, array['00000000-0000-0000-0000-0000000000a4'], 'passenger sees own booking only');
+
+-- 11. the driver sees bookings on own trip (both passengers), but no payments
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3","role":"authenticated"}';
+select results_eq($$select count(*)::int from public.bookings$$, array[2], 'driver sees bookings on own trip');
+select results_eq($$select count(*)::int from public.payments$$, array[0], 'driver does not see payments');
+
+-- 12. another user's bookings are invisible; clients cannot write
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a5","role":"authenticated"}';
+select results_eq($$select count(*)::int from public.bookings$$, array[0], 'unrelated user sees no bookings');
+select throws_ok(
+  $$insert into public.payments (reference, passenger_id, amount_kobo, provider) values ('ss_x', '00000000-0000-0000-0000-0000000000a5', 1, 'fake')$$,
+  '42501', null, 'authenticated cannot insert payments');
+
+reset role;
+-- 13. anon and authenticated cannot execute the service-only functions
+select is(has_function_privilege('anon', 'public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb)', 'execute'), false, 'anon cannot execute create_booking_hold');
+select is(has_function_privilege('authenticated', 'public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb)', 'execute'), false, 'authenticated cannot execute create_booking_hold');
+select is(
+  has_function_privilege('anon', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
+  or has_function_privilege('authenticated', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
+  or has_function_privilege('anon', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
+  or has_function_privilege('authenticated', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute'),
+  false, 'anon and authenticated cannot execute search_trips or instance_detail');
 
 select * from finish();
 rollback;

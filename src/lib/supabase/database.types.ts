@@ -70,6 +70,74 @@ export type Database = {
           },
         ];
       };
+      bookings: {
+        Row: {
+          booking_fee_kobo: number;
+          created_at: string;
+          dropoff_position: number;
+          hold_expires_at: string;
+          id: string;
+          passenger_id: string;
+          payment_id: string;
+          pickup_position: number;
+          seat_price_kobo: number;
+          segment_m: number;
+          status: string;
+          trip_instance_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_fee_kobo: number;
+          created_at?: string;
+          dropoff_position: number;
+          hold_expires_at: string;
+          id?: string;
+          passenger_id: string;
+          payment_id: string;
+          pickup_position: number;
+          seat_price_kobo: number;
+          segment_m: number;
+          status?: string;
+          trip_instance_id: string;
+        };
+        Update: {
+          booking_fee_kobo?: number;
+          created_at?: string;
+          dropoff_position?: number;
+          hold_expires_at?: string;
+          id?: string;
+          passenger_id?: string;
+          payment_id?: string;
+          pickup_position?: number;
+          seat_price_kobo?: number;
+          segment_m?: number;
+          status?: string;
+          trip_instance_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookings_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_payment_id_fkey";
+            columns: ["payment_id"];
+            isOneToOne: false;
+            referencedRelation: "payments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_trip_instance_id_fkey";
+            columns: ["trip_instance_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_instances";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       driver_applications: {
         Row: {
           bank_account_name: string | null;
@@ -190,6 +258,51 @@ export type Database = {
             columns: ["application_id"];
             isOneToOne: false;
             referencedRelation: "driver_applications";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payments: {
+        Row: {
+          amount_kobo: number;
+          created_at: string;
+          failure_reason: string | null;
+          id: string;
+          paid_at: string | null;
+          passenger_id: string;
+          provider: string;
+          reference: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          created_at?: string;
+          failure_reason?: string | null;
+          id?: string;
+          paid_at?: string | null;
+          passenger_id: string;
+          provider: string;
+          reference: string;
+          status?: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          created_at?: string;
+          failure_reason?: string | null;
+          id?: string;
+          paid_at?: string | null;
+          passenger_id?: string;
+          provider?: string;
+          reference?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payments_passenger_id_fkey";
+            columns: ["passenger_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -477,6 +590,17 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      create_booking_hold: {
+        Args: {
+          p_hold_minutes: number;
+          p_items: Json;
+          p_now: string;
+          p_passenger: string;
+          p_provider: string;
+          p_reference: string;
+        };
+        Returns: string;
+      };
       instance_detail: {
         Args: {
           p_dropoff_position: number;

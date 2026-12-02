@@ -140,7 +140,7 @@ export async function searchTrips(
 }
 
 export async function getInstanceDetail(
-  deps: Deps,
+  deps: Pick<Deps, 'db' | 'now'>,
   viewerId: string | null,
   instanceId: string,
   pickupPosition: number,
