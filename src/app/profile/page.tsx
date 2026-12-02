@@ -1,0 +1,39 @@
+import Link from 'next/link';
+import { requireUser } from '@/lib/auth/guards';
+import { createAdminSupabase } from '@/lib/supabase/admin';
+
+export default async function ProfilePage() {
+  const { userId, phone } = await requireUser();
+  const db = createAdminSupabase();
+  const { data: p } = await db
+    .from('profiles').select('first_name, last_name, photo_path, verification_status').eq('id', userId).single();
+  const verified = p?.verification_status === 'verified';
+  const photoUrl = p?.photo_path
+    ? (await db.storage.from('avatars').createSignedUrl(p.photo_path, 3600)).data?.signedUrl
+    : undefined;
+
+  return (
+    <main className="mx-auto w-full max-w-sm p-6">
+      <h1 className="text-2xl font-semibold">Your profile</h1>
+      <p className="mt-2 text-gray-600">Signed in as {phone}</p>
+      {verified ? (
+        <section className="mt-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {photoUrl && <img src={photoUrl} alt="Your profile photo" className="h-24 w-24 rounded-full object-cover" />}
+          <p className="mt-3 text-xl font-medium">{p?.first_name} {p?.last_name}</p>
+          <span className="mt-1 inline-block rounded bg-green-100 px-2 py-0.5 text-sm text-green-800">Verified</span>
+          <Link href="/driver/apply" className="mt-6 block w-full rounded bg-black p-3 text-center text-white">
+            Become a driver
+          </Link>
+        </section>
+      ) : (
+        <section className="mt-6">
+          <p className="text-gray-700">Verify your identity to unlock driving.</p>
+          <Link href="/onboarding/verify" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
+            Verify now
+          </Link>
+        </section>
+      )}
+    </main>
+  );
+}

@@ -236,7 +236,7 @@ Fake provider fixtures (exact):
 - NIN `12345678903` → Kemi Adeyemi, 2010-01-05, female, score 90 (under 18)
 - NIN `00000000000` → `not_found`; `11111111111` → `selfie_mismatch`; `99999999999` → `provider_error`
 - any other valid NIN → `not_found`
-- Licence `ABC12345678` → Tunde Bakare, 1988-07-30, expiry 2028-06-30; `EXP12345678` → Tunde Bakare, 1988-07-30, expiry 2024-01-31; `ERR…` prefix → `provider_error`; anything else → `not_found`. The fake ignores `dateOfBirth` input mismatch only if it equals the fixture's DOB; otherwise `not_found`.
+- Licence `ABC12345678` → Tunde Bakare, 1988-07-30, expiry 2028-06-30; `EXP12345678` → Tunde Bakare, 1988-07-30, expiry 2024-01-31; `NAM12345678` → Chidi Eze, 1994-03-12, expiry 2028-06-30 (same DOB as Adaeze, different name); `ERR…` prefix → `provider_error`; anything else → `not_found`. A fixture is returned only when the input `dateOfBirth` equals the fixture's DOB; otherwise `not_found`.
 
 - [ ] **Step 1: Write failing tests**: `isValidNin('12345678901')` true; `'1234567890'`, `'1234567890a'` false; `hashNin` deterministic for same secret, different for different secret, never contains the NIN; each fake fixture above returns exactly the listed result.
 - [ ] **Step 2:** Run → FAIL.
@@ -379,7 +379,7 @@ Rules:
 - `submitApplication`: requires licence verified, vehicle saved, all five documents, bank verified; else message listing what's missing (e.g. "Still needed: insurance, bank account"). Sets `submitted`, `submitted_at`.
 - UI copy on vehicle step: "You must own this car and drive it yourself. The owner name on your vehicle papers must match your NIN name."
 
-- [ ] **Step 1: Write failing integration tests:** unverified user → "verify" error; Tunde (NIN 12345678902) full happy path ends `submitted`; licence `EXP12345678` → expired message; Adaeze with licence `ABC12345678` → "not in your name"; bank `0345678901` → "own name"; duplicate plate on a second driver → "already registered"; submit with missing insurance → "Still needed: insurance"; editing after submit → "under review"; PDF rejected for `vehicle_front`.
+- [ ] **Step 1: Write failing integration tests:** unverified user → "verify" error; Tunde (NIN 12345678902) full happy path ends `submitted`; licence `EXP12345678` → expired message; Adaeze with licence `NAM12345678` → "not in your name"; Adaeze with `ABC12345678` (DOB mismatch) → "We couldn't verify that licence."; bank `0345678901` → "own name"; duplicate plate on a second driver → "already registered"; submit with missing insurance → "Still needed: insurance"; editing after submit → "under review"; PDF rejected for `vehicle_front`.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement `application.ts` and thin server actions. **Step 4:** Run → PASS.
 - [ ] **Step 5:** Pages: `/driver/apply` as one page with five sections showing done/not-done and a Submit button; `/driver/status` shows status and, if rejected, the reason and an "Edit and resubmit" link.
 - [ ] **Step 6: Commit** — `feat: driver application with licence, vehicle, documents and bank checks`
@@ -397,7 +397,9 @@ Rules:
 - Produces:
 
 ```ts
-export async function requireAdmin(): Promise<{ userId: string }>;   // non-admin → 404 (notFound())
+export class NotAdminError extends Error {}
+export async function assertAdmin(db: SupabaseClient, userId: string): Promise<void>; // review.ts; throws NotAdminError
+export async function requireAdmin(): Promise<{ userId: string }>;   // guards.ts; uses assertAdmin; non-admin → notFound() (404)
 export async function listPendingApplications(db: SupabaseClient): Promise<PendingApplicationRow[]>; // status 'submitted', oldest first
 export async function getApplicationForReview(db: SupabaseClient, id: string): Promise<ReviewView>; // includes 10-minute signed URLs for docs + avatar
 export async function approveApplication(db: SupabaseClient, adminId: string, id: string): Promise<StepResult>;
@@ -412,7 +414,7 @@ Rules:
 - Admin ages the queue: list shows days waiting.
 - `pnpm admin:grant 0800 000 0003` normalises the phone and sets `is_admin = true` (service role).
 
-- [ ] **Step 1: Write failing integration tests:** list returns only `submitted`, oldest first; approve with a false check → error, status unchanged; approve → `approved` + audit row; reject with 5-char reason → error; reject → `rejected` with reason; second approve → "Already reviewed."; `requireAdmin` path tested by calling admin actions as a non-admin session → not found.
+- [ ] **Step 1: Write failing integration tests:** list returns only `submitted`, oldest first; approve with a false check → error, status unchanged; approve → `approved` + audit row; reject with 5-char reason → error; reject → `rejected` with reason; second approve → "Already reviewed."; `assertAdmin` for a non-admin user throws `NotAdminError` (the 404 page itself is covered by the Task 9 e2e).
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
 - [ ] **Step 5:** Pages: queue table (name, plate, car, submitted, days waiting); detail page with NIN name/gender/DOB, avatar, licence number/expiry, bank account name, vehicle details, document thumbnails/links, checklist, approve, reject-with-reason.
 - [ ] **Step 6: Commit** — `feat: admin driver review queue`

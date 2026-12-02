@@ -1,0 +1,462 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+  public: {
+    Tables: {
+      admin_audit_log: {
+        Row: {
+          action: string;
+          admin_id: string | null;
+          created_at: string;
+          details: Json | null;
+          id: string;
+          target_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          admin_id?: string | null;
+          created_at?: string;
+          details?: Json | null;
+          id?: string;
+          target_id: string;
+        };
+        Update: {
+          action?: string;
+          admin_id?: string | null;
+          created_at?: string;
+          details?: Json | null;
+          id?: string;
+          target_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "admin_audit_log_admin_id_fkey";
+            columns: ["admin_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      driver_applications: {
+        Row: {
+          bank_account_name: string | null;
+          bank_account_number: string | null;
+          bank_code: string | null;
+          bank_verified_at: string | null;
+          colour: string | null;
+          created_at: string;
+          id: string;
+          licence_expiry: string | null;
+          licence_number: string | null;
+          licence_verified_at: string | null;
+          make: string | null;
+          model: string | null;
+          plate: string | null;
+          rejection_reason: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          seats: number | null;
+          status: Database["public"]["Enums"]["application_status"];
+          submitted_at: string | null;
+          updated_at: string;
+          user_id: string;
+          year: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_code?: string | null;
+          bank_verified_at?: string | null;
+          colour?: string | null;
+          created_at?: string;
+          id?: string;
+          licence_expiry?: string | null;
+          licence_number?: string | null;
+          licence_verified_at?: string | null;
+          make?: string | null;
+          model?: string | null;
+          plate?: string | null;
+          rejection_reason?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          seats?: number | null;
+          status?: Database["public"]["Enums"]["application_status"];
+          submitted_at?: string | null;
+          updated_at?: string;
+          user_id: string;
+          year?: number | null;
+        };
+        Update: {
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          bank_code?: string | null;
+          bank_verified_at?: string | null;
+          colour?: string | null;
+          created_at?: string;
+          id?: string;
+          licence_expiry?: string | null;
+          licence_number?: string | null;
+          licence_verified_at?: string | null;
+          make?: string | null;
+          model?: string | null;
+          plate?: string | null;
+          rejection_reason?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          seats?: number | null;
+          status?: Database["public"]["Enums"]["application_status"];
+          submitted_at?: string | null;
+          updated_at?: string;
+          user_id?: string;
+          year?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "driver_applications_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "driver_applications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      driver_documents: {
+        Row: {
+          application_id: string;
+          created_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["document_kind"];
+          storage_path: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          application_id: string;
+          created_at?: string;
+          id?: string;
+          kind: Database["public"]["Enums"]["document_kind"];
+          storage_path: string;
+        };
+        Update: {
+          application_id?: string;
+          created_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["document_kind"];
+          storage_path?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "driver_documents_application_id_fkey";
+            columns: ["application_id"];
+            isOneToOne: false;
+            referencedRelation: "driver_applications";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          consent_at: string | null;
+          consent_version: string | null;
+          created_at: string;
+          date_of_birth: string | null;
+          first_name: string | null;
+          gender: Database["public"]["Enums"]["gender"] | null;
+          id: string;
+          is_admin: boolean;
+          last_name: string | null;
+          nin_hash: string | null;
+          nin_last4: string | null;
+          phone: string;
+          photo_path: string | null;
+          status: Database["public"]["Enums"]["account_status"];
+          verification_status: Database["public"]["Enums"]["verification_status"];
+          verified_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          consent_at?: string | null;
+          consent_version?: string | null;
+          created_at?: string;
+          date_of_birth?: string | null;
+          first_name?: string | null;
+          gender?: Database["public"]["Enums"]["gender"] | null;
+          id: string;
+          is_admin?: boolean;
+          last_name?: string | null;
+          nin_hash?: string | null;
+          nin_last4?: string | null;
+          phone: string;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["account_status"];
+          verification_status?: Database["public"]["Enums"]["verification_status"];
+          verified_at?: string | null;
+        };
+        Update: {
+          consent_at?: string | null;
+          consent_version?: string | null;
+          created_at?: string;
+          date_of_birth?: string | null;
+          first_name?: string | null;
+          gender?: Database["public"]["Enums"]["gender"] | null;
+          id?: string;
+          is_admin?: boolean;
+          last_name?: string | null;
+          nin_hash?: string | null;
+          nin_last4?: string | null;
+          phone?: string;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["account_status"];
+          verification_status?: Database["public"]["Enums"]["verification_status"];
+          verified_at?: string | null;
+        };
+        Relationships: [];
+      };
+      verification_attempts: {
+        Row: {
+          created_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["attempt_kind"];
+          provider: string;
+          reason: string | null;
+          result: Database["public"]["Enums"]["attempt_result"];
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          kind: Database["public"]["Enums"]["attempt_kind"];
+          provider: string;
+          reason?: string | null;
+          result: Database["public"]["Enums"]["attempt_result"];
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["attempt_kind"];
+          provider?: string;
+          reason?: string | null;
+          result?: Database["public"]["Enums"]["attempt_result"];
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "verification_attempts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+    };
+    Enums: {
+      account_status: "active" | "paused" | "removed";
+      application_status: "draft" | "submitted" | "approved" | "rejected";
+      attempt_kind: "nin_selfie" | "drivers_licence" | "bank_account";
+      attempt_result: "passed" | "failed" | "error";
+      document_kind:
+        | "vehicle_front"
+        | "vehicle_back"
+        | "vehicle_interior"
+        | "vehicle_papers"
+        | "insurance";
+      gender: "male" | "female";
+      verification_status: "unverified" | "verified" | "failed";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<
+  keyof Database,
+  "public"
+>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      account_status: ["active", "paused", "removed"],
+      application_status: ["draft", "submitted", "approved", "rejected"],
+      attempt_kind: ["nin_selfie", "drivers_licence", "bank_account"],
+      attempt_result: ["passed", "failed", "error"],
+      document_kind: [
+        "vehicle_front",
+        "vehicle_back",
+        "vehicle_interior",
+        "vehicle_papers",
+        "insurance",
+      ],
+      gender: ["male", "female"],
+      verification_status: ["unverified", "verified", "failed"],
+    },
+  },
+} as const;
