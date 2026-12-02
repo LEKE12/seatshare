@@ -774,25 +774,20 @@ describe("concurrency and the ledger", () => {
   });
 });
 
-/** Calls the real fake provider (so the outcome is recorded) and then throws, as if the response was lost. */
+/**
+ * Calls the real fake provider (so the outcome is recorded) and then throws, as if the response was lost.
+ * Every call in the run throws, so leftover rows from earlier runs on a non-reset database can't use up
+ * the failure meant for the row under test.
+ */
 function lostResponse() {
-  let thrown = false;
   const flaky: typeof payments = Object.create(payments);
   flaky.refund = async (i) => {
-    const r = await payments.refund(i);
-    if (!thrown) {
-      thrown = true;
-      throw new Error("network down");
-    }
-    return r;
+    await payments.refund(i);
+    throw new Error("network down");
   };
   flaky.transfer = async (i) => {
-    const r = await payments.transfer(i);
-    if (!thrown) {
-      thrown = true;
-      throw new Error("network down");
-    }
-    return r;
+    await payments.transfer(i);
+    throw new Error("network down");
   };
   return { db, notifier: new FakeNotifier(db), payments: flaky };
 }
