@@ -8,7 +8,7 @@ import { EXT_FOR_TYPE, sniffFileType } from '@/lib/files/sniff';
 export const CONSENT_VERSION = 'v1-2026-12';
 export const MAX_FAILED_ATTEMPTS_24H = 5;
 export const MIN_SELFIE_BYTES = 10_000;
-export const MAX_SELFIE_BYTES = 5_000_000;
+export const MAX_SELFIE_BYTES = 2 * 1024 * 1024; // matches the avatars bucket limit
 const MIN_MATCH_SCORE = 80;
 const MIN_AGE = 18;
 const PROVIDER_TIMEOUT_MS = 10_000;

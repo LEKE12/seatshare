@@ -137,6 +137,22 @@ describe('verifyPerson', () => {
     expect(await attempts(u1)).toHaveLength(0);
   });
 
+  it('rejects selfie over 2 MiB before calling the provider', async () => {
+    await recordConsent(db, u1);
+    let calls = 0;
+    const counting = { ...provider, name: 'fake', verifyDriversLicence: provider.verifyDriversLicence.bind(provider),
+      verifyNinWithSelfie: async (i: { nin: string; selfie: Uint8Array }) => { calls += 1; return provider.verifyNinWithSelfie(i); } };
+    const big = new Uint8Array(2 * 1024 * 1024 + 1);
+    big.set([0xff, 0xd8, 0xff, 0xe0]);
+    const out = await verifyPerson(
+      { db, provider: counting, ninSecret: SECRET },
+      { userId: u1, nin: '12345678901', selfie: big, selfieContentType: 'image/jpeg' },
+    );
+    expect(out).toEqual({ status: 'retry', message: 'Please take a clear selfie.' });
+    expect(calls).toBe(0);
+    expect(await attempts(u1)).toHaveLength(0);
+  });
+
   it('ignores the declared content type: non-image bytes are rejected without provider call or upload', async () => {
     await recordConsent(db, u1);
     let called = false;
