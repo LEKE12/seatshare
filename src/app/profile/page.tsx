@@ -24,12 +24,15 @@ export default async function ProfilePage() {
           {photoUrl && <img src={photoUrl} alt="Your profile photo" className="h-24 w-24 rounded-full object-cover" />}
           <p className="mt-3 text-xl font-medium">{p?.first_name} {p?.last_name}</p>
           <span className="mt-1 inline-block rounded bg-green-100 px-2 py-0.5 text-sm text-green-800">Verified</span>
+          <Link href="/search" className="mt-6 block w-full rounded border border-black p-3 text-center">
+            Find a ride
+          </Link>
           {isDriver ? (
-            <Link href="/drive" className="mt-6 block w-full rounded bg-black p-3 text-center text-white">
+            <Link href="/drive" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
               Drive
             </Link>
           ) : (
-            <Link href="/driver/apply" className="mt-6 block w-full rounded bg-black p-3 text-center text-white">
+            <Link href="/driver/apply" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
               Become a driver
             </Link>
           )}

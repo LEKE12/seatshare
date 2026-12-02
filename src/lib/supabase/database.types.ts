@@ -477,9 +477,70 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      instance_detail: {
+        Args: {
+          p_dropoff_position: number;
+          p_instance: string;
+          p_now: string;
+          p_pickup_position: number;
+          p_viewer: string;
+          p_viewer_is_verified_female: boolean;
+        };
+        Returns: {
+          departure_at: string;
+          driver_id: string;
+          dropoff_name: string;
+          dropoff_position: number;
+          has_ac: boolean;
+          instance_id: string;
+          no_smoking: boolean;
+          pickup_at: string;
+          pickup_name: string;
+          pickup_position: number;
+          quiet_ride: boolean;
+          rate_per_km_kobo: number;
+          seats_left: number;
+          segment_m: number;
+          trip_id: string;
+          women_only: boolean;
+        }[];
+      };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
       post_trip: { Args: { payload: Json }; Returns: string };
+      search_trips: {
+        Args: {
+          p_from_lat: number;
+          p_from_lng: number;
+          p_now: string;
+          p_radius_m: number;
+          p_to_lat: number;
+          p_to_lng: number;
+          p_viewer: string;
+          p_viewer_is_verified_female: boolean;
+          p_window_end: string;
+          p_window_start: string;
+          p_women_drivers_only: boolean;
+        };
+        Returns: {
+          departure_at: string;
+          driver_id: string;
+          dropoff_name: string;
+          dropoff_position: number;
+          has_ac: boolean;
+          instance_id: string;
+          no_smoking: boolean;
+          pickup_at: string;
+          pickup_name: string;
+          pickup_position: number;
+          quiet_ride: boolean;
+          rate_per_km_kobo: number;
+          seats_left: number;
+          segment_m: number;
+          trip_id: string;
+          women_only: boolean;
+        }[];
+      };
     };
     Enums: {
       account_status: "active" | "paused" | "removed";
