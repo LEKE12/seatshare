@@ -13,9 +13,27 @@ function envFrom(file: string): Record<string, string> {
   return out;
 }
 
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost', 'host.docker.internal'];
+
+// This setup deletes users, so refuse to run against anything but the local stack.
+export function assertLocalSupabase(url: string | undefined): string {
+  let host: string;
+  try {
+    host = new URL(url ?? '').hostname;
+  } catch {
+    throw new Error(`e2e global setup: invalid Supabase URL "${url}"`);
+  }
+  if (!LOCAL_HOSTS.includes(host)) {
+    throw new Error(`e2e global setup refuses to delete users on non-local Supabase host "${host}"`);
+  }
+  return url!;
+}
+
 export default async function globalSetup() {
-  const e = { ...envFrom('.env.test'), ...process.env };
-  const db = createClient(e.SUPABASE_URL ?? e.NEXT_PUBLIC_SUPABASE_URL!, e.SUPABASE_SERVICE_ROLE_KEY!, {
+  // .env.test wins over the shell so an exported production URL/key is never picked up.
+  const e = { ...process.env, ...envFrom('.env.test') };
+  const url = assertLocalSupabase(e.SUPABASE_URL ?? e.NEXT_PUBLIC_SUPABASE_URL);
+  const db = createClient(url, e.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
