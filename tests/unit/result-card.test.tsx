@@ -7,8 +7,9 @@ import type { SearchResult } from "@/features/search/search";
 const base: SearchResult = {
   instanceId: "i1", tripId: "t1", driverName: "Bisi L.", driverPhotoUrl: null, car: "Toyota Camry",
   pickupName: "Ikeja", pickupPosition: 0, pickupAt: new Date("2026-12-04T05:45:00Z"),
-  dropoffName: "Marina", dropoffPosition: 2, seatsLeft: 2, seatPriceKobo: 150000, bookingFeeKobo: 10000,
+  dropoffName: "Marina", dropoffPosition: 2, seatsLeft: 2, segmentM: 30000, seatPriceKobo: 150000, bookingFeeKobo: 10000,
   busSavingKobo: 65000, womenOnly: true, flags: [], bookingMode: "approve", rating: { avg: null, trips: 0 },
+  visibility: "public", companyName: null,
 };
 
 describe("ResultCard", () => {
@@ -25,5 +26,18 @@ describe("ResultCard", () => {
 
   it("hides the saving chip when null", () => {
     expect(renderToStaticMarkup(<ResultCard r={{ ...base, busSavingKobo: null }} />)).not.toContain("vs bus");
+  });
+
+  it("shows a brand company badge and no fee on a member's group trip", () => {
+    const html = renderToStaticMarkup(<ResultCard r={{ ...base, visibility: "group", companyName: "Acme Ltd", bookingFeeKobo: 0 }} />);
+    expect(html).toContain("Acme Ltd staff");
+    expect(html).toContain("No booking fee for company staff");
+    expect(html).not.toContain("booking fee at checkout");
+  });
+
+  it("shows no company badge to a non-member on a both trip", () => {
+    const html = renderToStaticMarkup(<ResultCard r={{ ...base, visibility: "both", companyName: null }} />);
+    expect(html).not.toContain("staff</span>");
+    expect(html).toContain("+ ₦100 booking fee at checkout");
   });
 });

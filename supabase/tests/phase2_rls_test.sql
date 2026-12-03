@@ -121,8 +121,8 @@ reset role;
 select is(has_function_privilege('anon', 'public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb)', 'execute'), false, 'anon cannot execute create_booking_hold');
 select is(has_function_privilege('authenticated', 'public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb)', 'execute'), false, 'authenticated cannot execute create_booking_hold');
 select is(
-  has_function_privilege('anon', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
-  or has_function_privilege('authenticated', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz)', 'execute')
+  has_function_privilege('anon', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz, boolean)', 'execute')
+  or has_function_privilege('authenticated', 'public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz, boolean)', 'execute')
   or has_function_privilege('anon', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute')
   or has_function_privilege('authenticated', 'public.instance_detail(uuid, int, int, uuid, boolean, timestamptz)', 'execute'),
   false, 'anon and authenticated cannot execute search_trips or instance_detail');

@@ -9,6 +9,7 @@ import { unconfirmedJob } from "./unconfirmed";
 import { releaseJob } from "./release";
 import { refundsJob } from "./refunds";
 import { payoutsJob } from "./payouts";
+import { invoicesJob, lowBalanceJob } from "./invoices";
 
 export type JobDeps = {
   db: SupabaseClient;
@@ -30,6 +31,8 @@ export const JOBS: Job[] = [
   releaseJob,
   refundsJob,
   payoutsJob,
+  invoicesJob,
+  lowBalanceJob,
 ];
 
 /** Runs each job in isolation: a failing job is logged (count 0) and the rest still run. */

@@ -3,11 +3,12 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate } from '@/lib/time/lagos';
 import { getMapsProvider } from '@/features/maps/get-provider';
+import { getMembership } from '@/features/companies/queries';
 import { searchTrips } from '@/features/search/search';
 import { PlacePicker } from './place-picker';
 import { ResultCard } from './result-card';
 
-type SP = { from?: string; to?: string; date?: string; time?: string; women?: string };
+type SP = { from?: string; to?: string; date?: string; time?: string; women?: string; company?: string };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -16,6 +17,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const db = createAdminSupabase();
   const maps = getMapsProvider();
   let isWoman = false;
+  const membership = viewerId ? await getMembership(db, viewerId) : null;
   if (viewerId) {
     const { data } = await db.from('profiles').select('gender, verification_status').eq('id', viewerId).maybeSingle();
     isWoman = data?.gender === 'female' && data.verification_status === 'verified';
@@ -24,7 +26,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const searched = Boolean(sp.from || sp.to);
   const outcome = searched
     ? await searchTrips({ db, maps }, viewerId, {
-        fromPlaceId: sp.from ?? '', toPlaceId: sp.to ?? '', date, time: sp.time || undefined, womenDriversOnly: sp.women === 'on',
+        fromPlaceId: sp.from ?? '', toPlaceId: sp.to ?? '', date, time: sp.time || undefined, womenDriversOnly: sp.women === 'on', companyOnly: membership !== null && sp.company === 'on',
       })
     : null;
   const [fromPlace, toPlace] = await Promise.all([
@@ -47,6 +49,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </label>
           {isWoman && (
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="women" defaultChecked={sp.women === 'on'} /> Women drivers only</label>
+          )}
+          {membership && (
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="company" defaultChecked={sp.company === 'on'} /> Company trips only</label>
           )}
           <Button type="submit" full>Search</Button>
         </form>

@@ -6,6 +6,7 @@ import { getPricingSettings } from '@/features/pricing/settings';
 import { formatNaira } from '@/lib/money';
 import { addDays, lagosDate, lagosLocalToUtc } from '@/lib/time/lagos';
 import { GENERATE_DAYS_AHEAD, departuresFor, isRealDate, isValidTime } from './schedule';
+import { getMembership } from '@/features/companies/queries';
 import { canPostTrips } from './queries';
 
 export { generateInstances } from './generate';
@@ -25,6 +26,7 @@ export type NewTripInput = {
   hasAc: boolean;
   quietRide: boolean;
   bookingMode?: 'instant' | 'approve';
+  visibility?: 'public' | 'group' | 'both';
 };
 export type PostTripResult = { ok: true; tripId: string } | { ok: false; message: string };
 
@@ -69,6 +71,15 @@ export async function postTrip(
   }
 
   if (input.bookingMode !== undefined && input.bookingMode !== 'instant' && input.bookingMode !== 'approve') return fail(GENERIC);
+
+  if (input.visibility !== undefined && !['public', 'group', 'both'].includes(input.visibility)) return fail(GENERIC);
+  const visibility = input.visibility ?? 'public';
+  let companyId: string | null = null;
+  if (visibility !== 'public') {
+    const membership = await getMembership(db, driverId);
+    if (!membership) return fail('Only company members can post company trips.');
+    companyId = membership.companyId;
+  }
 
   const maxSeats = driver.vehicleSeats - 1;
   if (!Number.isInteger(input.seatsOffered) || input.seatsOffered < 1 || input.seatsOffered > maxSeats) {
@@ -120,6 +131,7 @@ export async function postTrip(
         seats_offered: input.seatsOffered, rate_per_km_kobo: input.ratePerKmKobo,
         women_only: input.womenOnly, no_smoking: input.noSmoking, has_ac: input.hasAc, quiet_ride: input.quietRide,
         booking_mode: input.bookingMode ?? 'instant',
+        visibility, company_id: companyId,
       },
       stops,
       instances,

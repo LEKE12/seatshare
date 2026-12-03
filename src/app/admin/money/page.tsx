@@ -8,7 +8,12 @@ import { retryPayoutAction } from '@/features/settlement/actions';
 
 export const dynamic = 'force-dynamic';
 
-const ACCOUNTS = ['paystack_cash', 'driver_payable', 'driver_available', 'transfers_in_transit', 'platform_fees', 'refund_payable'] as const;
+const ACCOUNTS = [
+  'paystack_cash', 'driver_payable', 'driver_available', 'transfers_in_transit', 'platform_fees', 'refund_payable',
+  'company_prepaid', 'company_receivable',
+] as const;
+/** Asset accounts grow by debit (cash held, money companies owe); every other account is a liability that grows by credit. */
+const ASSETS: ReadonlySet<string> = new Set(['paystack_cash', 'company_receivable']);
 
 export default async function MoneyPage({ searchParams }: { searchParams: Promise<{ e?: string; retried?: string }> }) {
   await requireAdmin();
@@ -75,7 +80,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           {ACCOUNTS.map((a) => {
             const d = debit.get(a) ?? 0;
             const c = credit.get(a) ?? 0;
-            const balance = a === 'paystack_cash' ? d - c : c - d;
+            const balance = ASSETS.has(a) ? d - c : c - d;
             return (
               <Card key={a} className="text-sm">
                 <p className="break-words font-semibold">{a}</p>
@@ -96,7 +101,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                 const d = debit.get(a) ?? 0;
                 const c = credit.get(a) ?? 0;
                 // paystack_cash grows by debit; every other account is a liability that grows by credit.
-                const balance = a === 'paystack_cash' ? d - c : c - d;
+                const balance = ASSETS.has(a) ? d - c : c - d;
                 return <tr key={a} className="border-t border-line"><td className="p-3">{a}</td><td className="p-3 text-right">{formatNaira(d)}</td><td className="p-3 text-right">{formatNaira(c)}</td><td className="p-3 text-right font-semibold">{formatNaira(balance)}</td></tr>;
               })}
             </tbody>

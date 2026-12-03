@@ -17,7 +17,7 @@ export type MyBooking = {
 };
 
 type Row = {
-  id: string; payment_id: string; status: string; request_expires_at: string | null; pickup_position: number; dropoff_position: number; seat_price_kobo: number; booking_fee_kobo: number;
+  id: string; payment_id: string; status: string; request_expires_at: string | null; pickup_position: number; dropoff_position: number; seat_price_kobo: number; booking_fee_kobo: number; subsidy_kobo: number;
   trip_instances: { departure_at: string; trip_id: string; trips: { driver_id: string } };
 };
 
@@ -25,7 +25,7 @@ type Row = {
 export async function listMyBookings(db: SupabaseClient, passengerId: string, statuses: string[]): Promise<MyBooking[]> {
   const { data } = await db
     .from('bookings')
-    .select('id, payment_id, status, request_expires_at, pickup_position, dropoff_position, seat_price_kobo, booking_fee_kobo, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))')
+    .select('id, payment_id, status, request_expires_at, pickup_position, dropoff_position, seat_price_kobo, booking_fee_kobo, subsidy_kobo, trip_instances!inner(departure_at, trip_id, trips!inner(driver_id))')
     .eq('passenger_id', passengerId)
     .in('status', statuses);
   const rows = (data ?? []) as unknown as Row[];
@@ -54,7 +54,8 @@ export async function listMyBookings(db: SupabaseClient, passengerId: string, st
         dropoffName: stop(r.dropoff_position)?.name ?? '',
         driverName: `${(p?.first_name ?? '').trim()}${initial ? ` ${initial}.` : ''}`,
         car: a ? `${a.colour} ${a.make} ${a.model}` : '',
-        priceKobo: Number(r.seat_price_kobo) + Number(r.booking_fee_kobo),
+        // What the passenger paid: the company's subsidy is not theirs.
+        priceKobo: Number(r.seat_price_kobo) - Number(r.subsidy_kobo) + Number(r.booking_fee_kobo),
         status: r.status,
         tripId: r.trip_instances.trip_id,
         paymentId: r.payment_id,

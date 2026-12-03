@@ -9,8 +9,8 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const check = 'flex items-center gap-2 text-[15px]';
 const legend = 'mb-2 text-base font-bold';
 
-export function NewTripForm({ maxSeats, isFemale, band }: {
-  maxSeats: number; isFemale: boolean; band: { minKobo: number; maxKobo: number; suggestedKobo: number };
+export function NewTripForm({ maxSeats, isFemale, companyName, band }: {
+  maxSeats: number; isFemale: boolean; companyName: string | null; band: { minKobo: number; maxKobo: number; suggestedKobo: number };
 }) {
   const [kind, setKind] = useState<'repeating' | 'one_off'>('repeating');
   const [stops, setStops] = useState<PlaceOption[]>([]);
@@ -129,6 +129,18 @@ export function NewTripForm({ maxSeats, isFemale, band }: {
           <label className={check}><input type="radio" name="bookingMode" value="approve" className="accent-brand" /> I approve each request</label>
         </fieldset>
         </div>
+
+        {companyName && (
+          <div className="mt-4 border-t border-line pt-4">
+            <fieldset className="space-y-2">
+              <legend className={legend}>Who can book</legend>
+              <label className={check}><input type="radio" name="visibility" value="public" defaultChecked className="accent-brand" /> Everyone</label>
+              <label className={check}><input type="radio" name="visibility" value="group" className="accent-brand" /> {companyName} staff only</label>
+              <label className={check}><input type="radio" name="visibility" value="both" className="accent-brand" /> Both</label>
+              <p className="text-sm text-muted">Staff of {companyName} book company trips with no booking fee. &quot;Both&quot; also shows the trip to everyone else.</p>
+            </fieldset>
+          </div>
+        )}
       </Card>
 
       <Button type="submit" full>Post trip</Button>

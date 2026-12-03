@@ -11,7 +11,7 @@ import { cancelBookingAction } from '@/features/cancel/actions';
 export const dynamic = 'force-dynamic';
 
 type Row = {
-  id: string; payment_id: string; status: string; seat_price_kobo: number; booking_fee_kobo: number;
+  id: string; payment_id: string; status: string; seat_price_kobo: number; booking_fee_kobo: number; subsidy_kobo: number;
   trip_instances: { departure_at: string; status: string };
 };
 
@@ -25,7 +25,7 @@ export default async function CancelBookingPage({
   const db = createAdminSupabase();
   const { data } = await db
     .from('bookings')
-    .select('id, payment_id, status, seat_price_kobo, booking_fee_kobo, trip_instances!inner(departure_at, status)')
+    .select('id, payment_id, status, seat_price_kobo, booking_fee_kobo, subsidy_kobo, trip_instances!inner(departure_at, status)')
     .eq('id', id).eq('passenger_id', userId).maybeSingle();
   const booking = data as unknown as Row | null;
   if (!booking) notFound();
@@ -34,8 +34,10 @@ export default async function CancelBookingPage({
   const now = new Date();
   const preview = (b: Row) => {
     const dep = new Date(b.trip_instances.departure_at);
-    if (b.status === 'requested') return Number(b.seat_price_kobo) + Number(b.booking_fee_kobo);
-    return passengerRefundKobo(Number(b.seat_price_kobo), passengerTier((dep.getTime() - now.getTime()) / 3_600_000, policy), policy);
+    // Refunds are of what the passenger paid (seat − company subsidy).
+    const paid = Number(b.seat_price_kobo) - Number(b.subsidy_kobo);
+    if (b.status === 'requested') return paid + Number(b.booking_fee_kobo);
+    return passengerRefundKobo(paid, passengerTier((dep.getTime() - now.getTime()) / 3_600_000, policy), policy);
   };
   // After departure the booking can't be cancelled (the driver no-show and dispute flows own it).
   const eligible = (b: Row) =>
@@ -45,7 +47,7 @@ export default async function CancelBookingPage({
   if (all === '1') {
     const { data: rest } = await db
       .from('bookings')
-      .select('id, payment_id, status, seat_price_kobo, booking_fee_kobo, trip_instances!inner(departure_at, status)')
+      .select('id, payment_id, status, seat_price_kobo, booking_fee_kobo, subsidy_kobo, trip_instances!inner(departure_at, status)')
       .eq('payment_id', booking.payment_id).eq('passenger_id', userId);
     rows = ((rest ?? []) as unknown as Row[]).filter((b) => new Date(b.trip_instances.departure_at) > now);
   }

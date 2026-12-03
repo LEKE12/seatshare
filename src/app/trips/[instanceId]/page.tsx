@@ -5,6 +5,9 @@ import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { getInstanceDetail } from '@/features/search/search';
 import { openChatAction } from '@/features/chat/actions';
 import { formatNaira } from '@/lib/money';
+import { busSavingKobo } from '@/features/pricing/pricing';
+import { getPricingSettings } from '@/features/pricing/settings';
+import { planSubsidy } from '@/features/companies/subsidy-plan';
 import { reputationLabel } from '@/features/reviews/format';
 import { Avatar, Button, Card, Chip, PageHeader, RouteLine } from '@/components/ui';
 
@@ -25,12 +28,21 @@ export default async function TripPage({
     verified = data?.verification_status === 'verified';
   }
 
-  const { data: trip } = await db.from('trip_instances').select('trips(kind)').eq('id', instanceId).maybeSingle();
+  const { data: trip } = await db.from('trip_instances').select('departure_at, trips(kind)').eq('id', instanceId).maybeSingle();
   const repeating = (trip?.trips as unknown as { kind: string } | null)?.kind === 'repeating';
   const book = (period: string) => `/checkout?i=${instanceId}&p=${detail.pickupPosition}&d=${detail.dropoffPosition}&period=${period}`;
 
   const r = detail.result;
-  const total = r.seatPriceKobo + r.bookingFeeKobo;
+  // A member's company subsidy for this ride (null when none applies); the saving compares the bus with what they pay.
+  const subsidy = viewerId && r.companyName && trip
+    ? await planSubsidy(db, viewerId, { tripId: r.tripId, pickupPosition: detail.pickupPosition, dropoffPosition: detail.dropoffPosition },
+      [{ instanceId, departureAt: new Date(trip.departure_at), seatPriceKobo: r.seatPriceKobo }], new Date())
+    : null;
+  const subsidyKobo = subsidy?.amounts[0] ?? 0;
+  const total = r.seatPriceKobo - subsidyKobo + r.bookingFeeKobo;
+  const saving = subsidyKobo > 0
+    ? busSavingKobo(r.segmentM, r.seatPriceKobo - subsidyKobo, r.bookingFeeKobo, await getPricingSettings(db))
+    : r.busSavingKobo;
   const barPos = viewerId ? 'bottom-14 md:bottom-0' : 'bottom-0';
   const bar = 'fixed inset-x-0 z-30 border-t border-line bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] ' + barPos;
 
@@ -48,6 +60,7 @@ export default async function TripPage({
         />
         <p className="text-xs text-muted">{lagosDateLabel(r.pickupAt)}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {r.companyName && r.visibility !== 'public' && <Chip tone="brand">{r.companyName} staff</Chip>}
           {r.womenOnly && <Chip tone="women">Women only</Chip>}
           {r.flags.map((f) => <Chip key={f} tone="muted">{f}</Chip>)}
           <Chip tone="muted">{r.bookingMode === 'instant' ? 'Instant booking' : 'Driver approves'}</Chip>
@@ -76,10 +89,14 @@ export default async function TripPage({
         <h2 className="font-bold">Price</h2>
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between gap-3"><dt>{formatNaira(r.seatPriceKobo)} per seat</dt><dd className="font-semibold">{formatNaira(r.seatPriceKobo)}</dd></div>
+          {subsidy && subsidyKobo > 0 && (
+            <div className="flex justify-between gap-3"><dt className="text-accent-ink">{subsidy.companyName} covers</dt><dd className="font-semibold text-accent-ink">−{formatNaira(subsidyKobo)}</dd></div>
+          )}
           <div className="flex justify-between gap-3"><dt className="text-muted">Booking fee</dt><dd className="font-semibold">{formatNaira(r.bookingFeeKobo)}</dd></div>
           <div className="flex justify-between gap-3 border-t border-line pt-1 text-base font-bold"><dt>Total per ride</dt><dd>{formatNaira(total)}</dd></div>
         </dl>
-        {r.busSavingKobo !== null && <div className="mt-2"><Chip tone="accent">Save {formatNaira(r.busSavingKobo)} vs bus</Chip></div>}
+        {subsidy?.note && <p className="mt-2 text-sm text-muted">{subsidy.note}</p>}
+        {saving !== null && <div className="mt-2"><Chip tone="accent">Save {formatNaira(saving)} vs bus</Chip></div>}
         <p className="mt-2 text-xs text-muted">{r.seatsLeft} seat{r.seatsLeft === 1 ? '' : 's'} left</p>
       </Card>
       {!viewerId ? (

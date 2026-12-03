@@ -12,7 +12,8 @@ export type EarningRow = {
 const EARNED = ["completed", "no_show", "cancelled_by_passenger"];
 
 /**
- * pending: earned shares still inside the release window (not yet in driver_available).
+ * pending: earned shares still inside the release window (not yet in driver_available), including the company subsidy share
+ * the driver will get at release, so a subsidised ride shows its full seat price (drivers are not told a ride was subsidised).
  * available: the driver_available balance (late fees already deducted). paidOut: paid payouts.
  * A released share counts as 'paid' once a paid payout started at or after its release.
  */
@@ -63,11 +64,12 @@ export async function getDriverEarnings(
   const ids = bookings.map((b) => b.id);
   const tripIds = [...new Set(bookings.map((b) => b.trip_instances.trip_id))];
   const passengerIds = [...new Set(bookings.map((b) => b.passenger_id))];
-  const [payableRows, creditRows, stops, profiles] = await Promise.all([
+  const [payableRows, creditRows, shareRows, stops, profiles] = await Promise.all([
     db.from("ledger_entries").select("booking_id, credit_kobo, debit_kobo")
       .eq("account", "driver_payable").in("booking_id", ids),
     db.from("ledger_entries").select("booking_id, credit_kobo")
       .eq("account", "driver_available").in("booking_id", ids).gt("credit_kobo", 0),
+    db.rpc("subsidy_shares", { p_bookings: ids }),
     db.from("trip_stops").select("trip_id, position, name").in("trip_id", tripIds),
     db.from("profiles").select("id, first_name, last_name").in("id", passengerIds),
   ]);
@@ -79,13 +81,19 @@ export async function getDriverEarnings(
   for (const r of must(creditRows) as Array<{ booking_id: string; credit_kobo: number }>) {
     released.set(r.booking_id, (released.get(r.booking_id) ?? 0) + Number(r.credit_kobo));
   }
+  const share = new Map<string, number>();
+  for (const r of must(shareRows) as Array<{ booking_id: string; share_kobo: number }>) {
+    share.set(r.booking_id, Number(r.share_kobo));
+  }
   const stopRows = must(stops) as Array<{ trip_id: string; position: number; name: string }>;
   const profileRows = must(profiles) as Array<{ id: string; first_name: string | null; last_name: string | null }>;
 
   const recent: EarningRow[] = [];
   for (const b of bookings) {
     const isReleased = b.released_at !== null;
-    const amount = isReleased ? (released.get(b.id) ?? 0) : (payable.get(b.id) ?? 0);
+    const amount = isReleased
+      ? (released.get(b.id) ?? 0)
+      : (payable.get(b.id) ?? 0) + (share.get(b.id) ?? 0);
     if (amount <= 0) continue;
     const stopName = (pos: number) =>
       stopRows.find((s) => s.trip_id === b.trip_instances.trip_id && s.position === pos)?.name ?? "";

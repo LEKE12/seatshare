@@ -5,15 +5,30 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { signWebhook } from '@/features/booking/payments/signature';
+import { isCompanyReference } from '@/features/companies/billing';
+import { getMembership } from '@/features/companies/queries';
 
-/** The payment must belong to the signed-in user; anything else is a 404. Only exists with the fake provider. */
-async function ownPayment(reference: string) {
+type DevPayment = { reference: string; amount_kobo: number; status: string; returnUrl: string };
+
+/**
+ * The payment must belong to the signed-in user (a company payment: to their company, as its admin); anything else is a 404.
+ * Only exists with the fake provider.
+ */
+async function ownPayment(reference: string): Promise<DevPayment> {
   if (env.PAYMENT_PROVIDER !== 'fake') notFound();
   const { userId } = await requireUser();
-  const { data } = await createAdminSupabase()
+  const db = createAdminSupabase();
+  if (isCompanyReference(reference)) {
+    const { data } = await db
+      .from('company_payments').select('reference, amount_kobo, status, company_id').eq('reference', reference).maybeSingle();
+    const m = await getMembership(db, userId);
+    if (!data || !m || m.role !== 'admin' || m.companyId !== data.company_id) notFound();
+    return { ...data, returnUrl: `/company/billing?reference=${encodeURIComponent(reference)}` };
+  }
+  const { data } = await db
     .from('payments').select('reference, amount_kobo, status, passenger_id').eq('reference', reference).maybeSingle();
   if (!data || data.passenger_id !== userId) notFound();
-  return data;
+  return { ...data, returnUrl: `/bookings/return?reference=${encodeURIComponent(reference)}` };
 }
 
 async function completeCharge(formData: FormData): Promise<void> {
@@ -32,13 +47,13 @@ async function completeCharge(formData: FormData): Promise<void> {
       method: 'POST', body, headers: { 'content-type': 'application/json', 'x-paystack-signature': signWebhook(body, env.PAYMENT_SECRET_KEY) },
     });
   }
-  redirect(`/bookings/return?reference=${encodeURIComponent(reference)}`);
+  redirect(pay.returnUrl);
 }
 
 export default async function DevPayPage({ params }: { params: Promise<{ reference: string }> }) {
   const { reference } = await params;
   const pay = await ownPayment(reference);
-  if (pay.status !== 'initialized') redirect(`/bookings/return?reference=${encodeURIComponent(reference)}`);
+  if (pay.status !== 'initialized') redirect(pay.returnUrl);
   return (
     <main className="mx-auto w-full max-w-md p-4">
       <PageHeader title="Test payment" />

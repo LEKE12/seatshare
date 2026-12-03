@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isoWeekday, lagosDate, lagosDateLabel, lagosLocalToUtc, lagosTime } from '@/lib/time/lagos';
+import {
+  addDays, isoWeekday, lagosDate, lagosDateLabel, lagosLocalToUtc, lagosMonth, lagosMonthStart, lagosTime, monthLabel, previousMonth,
+} from '@/lib/time/lagos';
 
 describe('lagos time', () => {
   it('converts local to UTC', () => {
@@ -21,5 +23,13 @@ describe('lagos time', () => {
   it('addDays', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('Lagos months', () => {
+    expect(lagosMonth(new Date('2026-11-30T23:30:00Z'))).toBe('2026-12');
+    expect(lagosMonth(new Date('2026-11-30T22:59:00Z'))).toBe('2026-11');
+    expect(previousMonth('2026-12')).toBe('2026-11');
+    expect(previousMonth('2027-01')).toBe('2026-12');
+    expect(monthLabel('2026-11')).toBe('November 2026');
+    expect(lagosMonthStart('2026-12').toISOString()).toBe('2026-11-30T23:00:00.000Z');
   });
 });

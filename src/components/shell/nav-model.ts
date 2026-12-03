@@ -22,7 +22,7 @@ const PREFIXES: ReadonlyArray<[TabKey, string[]]> = [
   ['offer', ['/drive', '/driver']],
   ['trips', ['/bookings', '/rides', '/checkout', '/rate']],
   ['messages', ['/messages']],
-  ['profile', ['/profile', '/notifications']],
+  ['profile', ['/profile', '/notifications', '/company', '/join']],
 ];
 
 export function activeTab(pathname: string): TabKey | null {
