@@ -39,7 +39,8 @@ async function start(
   }
   try {
     const { authorizationUrl } = await payments.initializeCharge({
-      reference, amountKobo, passengerId: adminId, callbackUrl: `${env.APP_URL}/company/billing?reference=${reference}`,
+      reference, amountKobo, passengerId: adminId, // Paystack appends `trxref` and `reference` itself; adding our own would repeat the key.
+      callbackUrl: `${env.APP_URL}/company/billing`,
     });
     return { ok: true, checkoutUrl: authorizationUrl };
   } catch {

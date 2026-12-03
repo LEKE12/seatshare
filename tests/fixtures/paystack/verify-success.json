@@ -1,0 +1,18 @@
+{
+  "status": true,
+  "message": "Verification successful",
+  "data": {
+    "id": 4099260516,
+    "domain": "test",
+    "status": "success",
+    "reference": "ss_0123456789abcdef01234567",
+    "amount": 150000,
+    "gateway_response": "Successful",
+    "paid_at": "2026-12-02T09:01:00.000Z",
+    "created_at": "2026-12-02T09:00:10.000Z",
+    "channel": "card",
+    "currency": "NGN",
+    "fees": 2250,
+    "customer": { "id": 181873746, "email": "p0123456789ab@pay.seatshare.ng", "customer_code": "CUS_1rkzaqsv4rrhqo6" }
+  }
+}

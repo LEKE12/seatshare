@@ -50,7 +50,8 @@ export async function startBooking(
     })),
   });
   if (error) return { ok: false, message: DB_ERRORS[error.message] ?? GENERIC };
-  const callbackUrl = `${env.APP_URL}/bookings/return?reference=${reference}`;
+  // Paystack appends `trxref` and `reference` itself; adding our own would repeat the key.
+  const callbackUrl = `${env.APP_URL}/bookings/return`;
 
   if (free) {
     // Nothing to pay: confirm (or send the request) straight away, without the payment provider.
@@ -60,7 +61,7 @@ export async function startBooking(
       return { ok: false, message: GENERIC };
     }
     if (deps.notifier) await notifyConfirmed({ db, notifier: deps.notifier }, reference);
-    return { ok: true, reference, authorizationUrl: callbackUrl };
+    return { ok: true, reference, authorizationUrl: `${callbackUrl}?reference=${reference}` };
   }
 
   try {

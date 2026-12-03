@@ -100,12 +100,16 @@ export const lowBalanceJob: Job = {
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as { company_id: string; available_kobo: number }[];
     for (const r of rows) {
-      await notifyAdmins(
-        { db, notifier },
-        r.company_id,
-        `Your company ride balance is low (${formatNaira(Math.max(0, Number(r.available_kobo)))} left)`,
-        "Top up so your staff keep their ride subsidy.",
-      );
+      try {
+        await notifyAdmins(
+          { db, notifier },
+          r.company_id,
+          `Your company ride balance is low (${formatNaira(Math.max(0, Number(r.available_kobo)))} left)`,
+          "Top up so your staff keep their ride subsidy.",
+        );
+      } catch (e) {
+        console.error("low-balance warning failed for company", r.company_id, e);
+      }
     }
     return rows.length;
   },

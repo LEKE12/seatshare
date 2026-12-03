@@ -11,3 +11,4 @@ export { EmptyState } from "./empty-state";
 export { PageHeader } from "./page-header";
 export { Logo } from "./logo";
 export * from "./icons";
+export { StaticMap } from "./static-map";

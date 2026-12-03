@@ -35,14 +35,30 @@ export const JOBS: Job[] = [
   lowBalanceJob,
 ];
 
-/** Runs each job in isolation: a failing job is logged (count 0) and the rest still run. */
+/** Stop starting new jobs after this long, so a slow provider cannot push the run past the route's 300 s limit. */
+export const JOBS_BUDGET_MS = 240_000;
+
+/**
+ * Runs each job in isolation: a failing job is logged (count 0) and the rest still run. Once `budgetMs` has passed no
+ * further job is started; the skipped ones are logged and left out of the result (the next run picks their work up,
+ * since every job works from the database state).
+ */
 export async function runJobs(
   deps: JobDeps,
   now: Date,
   jobs: Job[] = JOBS,
+  opts: { budgetMs?: number; clock?: () => number } = {},
 ): Promise<Record<string, number>> {
+  const clock = opts.clock ?? (() => performance.now());
+  const budgetMs = opts.budgetMs ?? JOBS_BUDGET_MS;
+  const started = clock();
   const result: Record<string, number> = {};
-  for (const job of jobs) {
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    if (clock() - started >= budgetMs) {
+      console.warn(`jobs time budget (${Math.round(budgetMs / 1000)} s) used up; skipped: ${jobs.slice(i).map((j) => j.name).join(", ")}`);
+      break;
+    }
     try {
       result[job.name] = await job.run(deps, now);
     } catch (e) {

@@ -242,9 +242,9 @@ select ok(not has_function_privilege('anon', 'public.record_refund(text, boolean
 select ok(not has_function_privilege('anon', 'public.driver_available_balance(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.driver_available_balance(uuid)', 'execute')
   and has_function_privilege('service_role', 'public.driver_available_balance(uuid)', 'execute'), 'driver_available_balance is service_role only');
-select ok(not has_function_privilege('anon', 'public.due_payouts()', 'execute')
-  and not has_function_privilege('authenticated', 'public.due_payouts()', 'execute')
-  and has_function_privilege('service_role', 'public.due_payouts()', 'execute'), 'due_payouts is service_role only');
+select ok(not has_function_privilege('anon', 'public.due_payouts(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_payouts(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.due_payouts(timestamptz)', 'execute'), 'due_payouts is service_role only');
 select ok(not has_function_privilege('anon', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.start_payout(uuid, bigint, text, timestamptz)', 'execute'), 'start_payout is service_role only');

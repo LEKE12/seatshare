@@ -12,6 +12,9 @@ describe('FakeMapsProvider', () => {
     expect(await p.searchPlaces('')).toEqual([]);
     expect((await p.searchPlaces('a')).length).toBeLessThanOrEqual(8);
   });
+  it('search gives id and name only, like the Google autocomplete (coordinates come from getPlace)', async () => {
+    expect(await p.searchPlaces('gba')).toEqual([{ id: 'gbagada-2', name: 'Gbagada Phase 2' }]);
+  });
   it('getPlace', async () => {
     expect((await p.getPlace('yaba'))?.name).toBe('Yaba (Sabo)');
     expect(await p.getPlace('nope')).toBeNull();

@@ -189,7 +189,7 @@ describe("share link", () => {
     const token = url.split("/").pop()!;
     expect(await readShareLink(db, "x".repeat(43), NOW)).toBeNull();
     const w = await readShareLink(db, token, NOW);
-    expect(w).toMatchObject({ driver: "Bisi L.", status: "waiting", freshness: { state: "none" } });
+    expect(w).toMatchObject({ driver: "Bisi L.", status: "waiting", freshness: { state: "none" }, location: null });
     expect(w!.car).toMatch(/silver Toyota Corolla/i);
     expect(w!.plate).toMatch(/^T\d+XY$/);
     expect(w!.route).toContain("→");
@@ -199,6 +199,7 @@ describe("share link", () => {
     await updateLocation(deps(at(s.dep, 1)), s.driver, s.inst.id, { lat: xy.lat, lng: xy.lng, accuracyM: 5 });
     const live = await readShareLink(db, token, at(s.dep, 1));
     expect(live).toMatchObject({ status: "on_the_way", freshness: { state: "live" } });
+    expect(live!.location).toEqual({ lat: expect.any(Number), lng: expect.any(Number) });
     const stale = await readShareLink(db, token, at(s.dep, 10));
     expect(stale!.freshness.state).toBe("stale");
     expect(stale!.freshness.label).toMatch(/^Last seen \d+ min ago/);

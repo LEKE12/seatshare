@@ -16,11 +16,14 @@ export function NewTripForm({ maxSeats, isFemale, companyName, band }: {
   const [stops, setStops] = useState<PlaceOption[]>([]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceOption[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [rate, setRate] = useState(String(band.suggestedKobo / 100));
   const [example, setExample] = useState<string | null>(null);
 
   async function search() {
-    setResults(query.trim() ? await searchPlacesAction(query) : []);
+    const r = query.trim() ? await searchPlacesAction(query) : { places: [], message: undefined };
+    setResults(r.places);
+    setNotice(r.message ?? null);
   }
   function add(p: PlaceOption) {
     if (stops.length < 6 && !stops.some((s) => s.id === p.id)) setStops([...stops, p]);
@@ -61,6 +64,7 @@ export function NewTripForm({ maxSeats, isFemale, companyName, band }: {
               placeholder="Search a place" className={fieldClass} />
             <Button variant="outline" onClick={() => void search()}>Search</Button>
           </div>
+          {notice && <p role="status" className="mt-1 text-sm text-muted">{notice}</p>}
           <ul className="mt-1">
             {results.map((p) => (
               <li key={p.id}><button type="button" onClick={() => add(p)} className="w-full rounded-lg px-2 py-2.5 text-left text-sm hover:bg-brand-soft">{p.name}</button></li>

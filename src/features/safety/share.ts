@@ -16,6 +16,8 @@ export type SharedTrip = {
   route: string;
   status: "waiting" | "on_the_way" | "ended";
   freshness: Freshness;
+  /** The driver's last position, only while the trip is on the way. The link holder is who the passenger chose to see it. */
+  location: { lat: number; lng: number } | null;
 };
 
 export const shareUrl = (appUrl: string, token: string) =>
@@ -142,5 +144,6 @@ export async function readShareLink(
     route: stops.length ? `${stops[0]!.name} → ${stops[stops.length - 1]!.name}` : "",
     status,
     freshness,
+    location: status === "on_the_way" && loc ? { lat: loc.lat, lng: loc.lng } : null,
   };
 }

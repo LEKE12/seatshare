@@ -61,4 +61,22 @@ export class FakePaymentProvider implements PaymentProvider {
       ? { status: 'success', providerRef: `fake_tr_${input.transferRef}` }
       : { status: 'failed', reason: 'Fake transfer failed (preset)' };
   }
+
+  /** Answers from fake_refunds: a row means the earlier attempt landed with that outcome. */
+  async lookupRefund(input: { refundRef: string }): ReturnType<PaymentProvider['lookupRefund']> {
+    const { data, error } = await this.db.from('fake_refunds').select('status').eq('refund_ref', input.refundRef).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { status: 'not_found' };
+    return data.status === 'success' ? { status: 'success', providerRef: `fake_rf_${input.refundRef}` } : { status: 'failed' };
+  }
+
+  /** Answers from fake_transfers: a row means the earlier attempt landed with that outcome. */
+  async lookupTransfer(transferRef: string): ReturnType<PaymentProvider['lookupTransfer']> {
+    const { data, error } = await this.db.from('fake_transfers').select('status').eq('transfer_ref', transferRef).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { status: 'not_found' };
+    return data.status === 'success'
+      ? { status: 'success', providerRef: `fake_tr_${transferRef}` }
+      : { status: 'failed', reason: 'Fake transfer failed (preset)' };
+  }
 }

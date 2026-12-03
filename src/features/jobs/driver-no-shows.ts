@@ -16,7 +16,13 @@ export const driverNoShowsJob: Job = {
     });
     if (error) throw new Error(error.message);
     const results = (data ?? []) as unknown as InstanceResult[];
-    for (const r of results) await notifyDriverCancel({ db, notifier }, r);
+    for (const r of results) {
+      try {
+        await notifyDriverCancel({ db, notifier }, r);
+      } catch (e) {
+        console.error("driver no-show notification failed for driver", r.driver_id, r.departure_at, e);
+      }
+    }
     return results.length;
   },
 };

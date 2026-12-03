@@ -30,8 +30,30 @@ async function lastKnownStop(db: SupabaseClient, instanceId: string): Promise<st
 }
 
 /**
+ * At most 3 emergency SMS batches to the user's contacts per 60 minutes, so a stuck or repeated button press cannot
+ * flood personal contacts or run up SMS costs. Staff SMS to admins is not limited. Records the batch when allowed. Fails open: if the check itself errors,
+ * the SMS still go out.
+ */
+async function claimSmsBatch(db: SupabaseClient, userId: string, now: Date): Promise<boolean> {
+  try {
+    const { data, error } = await db.rpc("can_send_emergency_sms", { p_user: userId, p_now: now.toISOString() });
+    if (error) throw new Error(error.message);
+    if (data !== true) {
+      console.error("emergency contact SMS limit reached; skipping contact SMS for user", userId);
+      return false;
+    }
+    const { error: le } = await db.from("emergency_sms_log").insert({ user_id: userId, sent_at: now.toISOString() });
+    if (le) console.error("emergency SMS log insert failed:", le.message);
+  } catch (e) {
+    console.error("emergency SMS limit check failed:", e);
+  }
+  return true;
+}
+
+/**
  * Any logged-in user can raise an emergency (no active-account requirement). Trip context is used only when the
  * user is that booking's passenger or that instance's driver. Every send is isolated: one failure never stops the rest.
+ * Past the SMS limit only the contact SMS are skipped: the alert is recorded and admins still get push and SMS.
  */
 export async function raiseEmergency(
   deps: { db: SupabaseClient; notifier: Notifier; appUrl?: string; now?: () => Date },
@@ -82,12 +104,13 @@ export async function raiseEmergency(
     text = `SeatShare alert: ${who} pressed the emergency button during a ride. If you can't reach them, call 112.`;
   }
 
-  let contactsAlerted = 0;
+  // A user with no contacts sends no SMS, so the press does not count toward their SMS limit.
   const { data: contacts } = await db.from("emergency_contacts").select("phone").eq("user_id", userId);
-  for (const c of contacts ?? []) {
+  const contactSmsAllowed = (contacts ?? []).length > 0 && (await claimSmsBatch(db, userId, now));
+  let contactsAlerted = 0;
+  for (const c of contactSmsAllowed ? (contacts ?? []) : []) {
     try {
-      await notifier.sms(c.phone, text);
-      contactsAlerted += 1;
+      if ((await notifier.sms(c.phone, text)) !== false) contactsAlerted += 1;
     } catch (e) {
       console.error("emergency contact sms failed:", e);
     }

@@ -59,6 +59,7 @@ Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accep
 | `pnpm admin:grant <phone>` | Make an existing user an admin (e.g. `pnpm admin:grant 08000000003`); prints the target Supabase URL |
 | `pnpm user:delete <phone…>` | Delete users: their stored files, then the auth user (rows cascade); prints the target Supabase URL |
 | `pnpm trips:generate` | Create upcoming trip instances (next 14 days) for repeating trips; safe to re-run |
+| `pnpm check:env` | Validate the environment variables and the production guard; prints `OK` or the problems |
 | `pnpm jobs:run` | Run the trip-day jobs once at the current time: expire requests, reminders, driver no-shows, auto-end, unconfirmed rides, release of earnings, refunds and payouts. Safe to re-run; each release, refund and payout is posted once |
 | `pnpm test:e2e` | Playwright (uses preinstalled Chromium at `/opt/pw-browsers/chromium` if present) |
 | `pnpm db:reset` | Re-apply migrations and seed |
@@ -78,7 +79,18 @@ Payments use a fake checkout in development (`PAYMENT_PROVIDER=fake`): after "Pa
 
 Environment variables are listed in `.env.example`. Never commit `.env.local` or `.env.test`.
 
+## Going live
+
+Follow [docs/deploy.md](docs/deploy.md): accounts and keys, Vercel, webhooks, cron and a smoke-test checklist. Run `pnpm check:env` to validate your environment (it reads `.env.local` and the process environment, prints `OK` or lists the problems, and applies the production guard when `APP_ENV=production`).
+
 ## Data retention
 
 Identity selfies and driver documents are personal data. Deleting a user (`pnpm user:delete`) removes their files and all their rows; audit log entries are kept with the admin reference cleared.
 Documents of rejected or abandoned draft applications untouched for 90 days are to be deleted. For now this is manual, using the script above; it will be automated in Phase 5.
+
+## Production
+
+- `APP_ENV=production` turns on the production guard. Startup fails if any provider (`IDENTITY_PROVIDER`, `BANK_RESOLVER`, `MAPS_PROVIDER`, `PAYMENT_PROVIDER`, `NOTIFIER`, `MAILER`) is still `fake`. It defaults to `development`.
+- `CRON_SECRET` (at least 32 characters) is required in production. Vercel Cron calls `GET /api/jobs/run` every 5 minutes (see `vercel.json`) with `Authorization: Bearer $CRON_SECRET`.
+- The `fake_*` tables stay in the migrations but are unused in production.
+- The `/dev` pages return 404 in production.

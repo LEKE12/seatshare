@@ -714,6 +714,8 @@ export type Database = {
           licence_verified_at: string | null;
           make: string | null;
           model: string | null;
+          payout_bounce_cleared_at: string | null;
+          paystack_recipient_code: string | null;
           plate: string | null;
           rejection_reason: string | null;
           reviewed_at: string | null;
@@ -739,6 +741,8 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          payout_bounce_cleared_at?: string | null;
+          paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
           reviewed_at?: string | null;
@@ -763,6 +767,8 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          payout_bounce_cleared_at?: string | null;
+          paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
           reviewed_at?: string | null;
@@ -1004,6 +1010,40 @@ export type Database = {
           },
           {
             foreignKeyName: "emergency_contacts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      emergency_sms_log: {
+        Row: {
+          id: string;
+          sent_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          sent_at: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          sent_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "emergency_sms_log_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "emergency_sms_log_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
@@ -1693,6 +1733,49 @@ export type Database = {
         };
         Relationships: [];
       };
+      push_subscriptions: {
+        Row: {
+          auth: string;
+          created_at: string;
+          endpoint: string;
+          id: string;
+          p256dh: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          auth: string;
+          created_at?: string;
+          endpoint: string;
+          id?: string;
+          p256dh: string;
+          user_id: string;
+        };
+        Update: {
+          auth?: string;
+          created_at?: string;
+          endpoint?: string;
+          id?: string;
+          p256dh?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ratings: {
         Row: {
           booking_id: string;
@@ -2354,6 +2437,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_update_settings: {
+        Args: {
+          p_admin: string;
+          p_now: string;
+          p_table: string;
+          p_values: Json;
+        };
+        Returns: undefined;
+      };
       anonymise_user: {
         Args: { p_now: string; p_user: string };
         Returns: undefined;
@@ -2387,6 +2479,21 @@ export type Database = {
           p_now: string;
         };
         Returns: Json;
+      };
+      bounced_payout_drivers: {
+        Args: { p_now: string };
+        Returns: {
+          amount_kobo: number;
+          driver_id: string;
+          payout_id: string;
+          reversals: number;
+          reversed_at: string;
+          transfer_ref: string;
+        }[];
+      };
+      can_send_emergency_sms: {
+        Args: { p_now: string; p_user: string };
+        Returns: boolean;
       };
       can_view_trip: {
         Args: { p_trip: string; p_user: string };
@@ -2462,9 +2569,25 @@ export type Database = {
         Args: { p_now: string; p_stale_minutes: number };
         Returns: {
           amount_kobo: number;
+          claimed_at: string;
           payment_id: string;
           refund_ref: string;
         }[];
+      };
+      clear_payout_bounce: {
+        Args: { p_driver: string; p_now: string };
+        Returns: undefined;
+      };
+      company_month_summary: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: {
+          rides: number;
+          subsidy_kobo: number;
+        }[];
+      };
+      company_open_invoices_due: {
+        Args: { p_company: string };
+        Returns: number;
       };
       company_prepaid_available: {
         Args: { p_company: string };
@@ -2474,24 +2597,20 @@ export type Database = {
         Args: { p_company: string; p_now: string };
         Returns: number;
       };
-      company_open_invoices_due: {
-        Args: { p_company: string };
-        Returns: number;
-      };
-      company_month_summary: {
-        Args: { p_company: string; p_month: string; p_now: string };
-        Returns: { rides: number; subsidy_kobo: number }[];
-      };
       company_rides_report: {
         Args: { p_company: string; p_month: string; p_now: string };
         Returns: {
-          booking_id: string; company_paid_kobo: number; departure_at: string; is_ride: boolean; passenger_id: string;
-          route: string; seat_kobo: number; staff_name: string; staff_paid_kobo: number; status: string;
+          booking_id: string;
+          company_paid_kobo: number;
+          departure_at: string;
+          is_ride: boolean;
+          passenger_id: string;
+          route: string;
+          seat_kobo: number;
+          staff_name: string;
+          staff_paid_kobo: number;
+          status: string;
         }[];
-      };
-      company_usage_by_staff: {
-        Args: { p_company: string; p_month: string; p_now: string };
-        Returns: { cap_kobo: number | null; rides: number; staff_id: string; staff_name: string; subsidy_kobo: number }[];
       };
       company_subsidy_used: {
         Args: { p_company: string; p_month: string; p_user: string };
@@ -2505,6 +2624,16 @@ export type Database = {
           p_user: string;
         };
         Returns: number;
+      };
+      company_usage_by_staff: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: {
+          cap_kobo: number;
+          rides: number;
+          staff_id: string;
+          staff_name: string;
+          subsidy_kobo: number;
+        }[];
       };
       complete_unconfirmed: { Args: { p_now: string }; Returns: number };
       confirm_company_payment: {
@@ -2567,7 +2696,7 @@ export type Database = {
         Returns: Json;
       };
       due_payouts: {
-        Args: Record<PropertyKey, never>;
+        Args: { p_now: string };
         Returns: {
           balance_kobo: number;
           driver_id: string;
@@ -2580,6 +2709,11 @@ export type Database = {
         Returns: Json;
       };
       expire_requests: { Args: { p_now: string }; Returns: number };
+      fail_payout_attempt: {
+        Args: { p_now: string; p_payout: string };
+        Returns: string;
+      };
+      fail_refund_attempt: { Args: { p_refund_ref: string }; Returns: string };
       finish_email_join: {
         Args: { p_code_hash: string; p_now: string; p_user: string };
         Returns: string;
@@ -2659,6 +2793,14 @@ export type Database = {
         Args: { p_reference: string };
         Returns: undefined;
       };
+      payout_bounce_blocked: {
+        Args: { p_driver: string; p_now: string };
+        Returns: boolean;
+      };
+      payout_bounce_count: {
+        Args: { p_driver: string; p_now: string };
+        Returns: number;
+      };
       post_trip: { Args: { payload: Json }; Returns: string };
       rate_booking: {
         Args: {
@@ -2688,6 +2830,7 @@ export type Database = {
         Returns: undefined;
       };
       refund_balance: { Args: { p_payment: string }; Returns: number };
+      refund_claimable: { Args: { p_payment: string }; Returns: number };
       refunds_owed: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2705,6 +2848,14 @@ export type Database = {
       release_booking: {
         Args: { p_booking: string; p_now: string };
         Returns: number;
+      };
+      release_payout_attempt: {
+        Args: { p_payout: string };
+        Returns: undefined;
+      };
+      release_refund_attempt: {
+        Args: { p_refund_ref: string };
+        Returns: undefined;
       };
       remove_member: {
         Args: { p_admin: string; p_now: string; p_user: string };
@@ -2727,6 +2878,16 @@ export type Database = {
           p_outcome: string;
         };
         Returns: undefined;
+      };
+      retry_failed_final_payout: { Args: { p_payout: string }; Returns: boolean };
+      retry_failed_final_refund: { Args: { p_refund: string }; Returns: boolean };
+      reverse_payout: {
+        Args: { p_now: string; p_payout: string; p_reason: string };
+        Returns: string;
+      };
+      reverse_refund: {
+        Args: { p_provider_ref: string; p_refund_ref: string };
+        Returns: boolean;
       };
       search_trips: {
         Args: {
@@ -2765,6 +2926,14 @@ export type Database = {
           visibility: string;
           women_only: boolean;
         }[];
+      };
+      set_paystack_recipient: {
+        Args: {
+          p_account_number: string;
+          p_bank_code: string;
+          p_recipient_code: string;
+        };
+        Returns: undefined;
       };
       set_user_status: {
         Args: {

@@ -1,0 +1,18 @@
+{
+  "status": true,
+  "message": "Transfer recipient created successfully",
+  "data": {
+    "active": true,
+    "createdAt": "2026-12-02T10:00:00.000Z",
+    "currency": "NGN",
+    "domain": "test",
+    "id": 46912215,
+    "integration": 463433,
+    "name": "BISI LAWAL",
+    "recipient_code": "RCP_m7ljkv8leesep7p",
+    "type": "nuban",
+    "updatedAt": "2026-12-02T10:00:00.000Z",
+    "is_deleted": false,
+    "details": { "authorization_code": null, "account_number": "0123456789", "account_name": "BISI LAWAL", "bank_code": "058", "bank_name": "Guaranty Trust Bank" }
+  }
+}

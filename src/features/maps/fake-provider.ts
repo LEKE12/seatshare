@@ -1,6 +1,6 @@
 import 'server-only';
 import { LAGOS_PLACES } from './places';
-import type { Leg, MapsProvider, Place } from './provider';
+import type { Leg, MapsProvider, Place, PlaceSuggestion } from './provider';
 
 const PLACES_BY_ID = new Map<string, Place>(LAGOS_PLACES.map((p) => [p.id, p]));
 const EARTH_RADIUS_M = 6_371_000;
@@ -18,10 +18,11 @@ function haversineM(a: { lat: number; lng: number }, b: { lat: number; lng: numb
 export class FakeMapsProvider implements MapsProvider {
   readonly name = 'fake';
 
-  async searchPlaces(query: string): Promise<Place[]> {
+  /** Case-insensitive substring match on name; at most 8 results. */
+  async searchPlaces(query: string): Promise<PlaceSuggestion[]> {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return LAGOS_PLACES.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8);
+    return LAGOS_PLACES.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8).map((p) => ({ id: p.id, name: p.name }));
   }
 
   async getPlace(id: string): Promise<Place | null> {

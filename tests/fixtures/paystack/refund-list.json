@@ -1,0 +1,10 @@
+{
+  "status": true,
+  "message": "Refunds retrieved",
+  "data": [
+    { "id": 3018270, "integration": 463433, "domain": "test", "transaction": 4099260516, "dispute": null, "amount": 50000, "deducted_amount": 50000, "currency": "NGN", "channel": "card", "fully_deducted": true, "refunded_by": "ops@seatshare.ng", "refunded_at": "2026-12-01T12:00:00.000Z", "expected_at": "2026-12-10T12:00:00.000Z", "settlement": null, "customer_note": "", "merchant_note": "", "createdAt": "2026-12-01T11:00:00.000Z", "updatedAt": "2026-12-01T12:00:00.000Z", "status": "processed" },
+    { "id": 3018284, "integration": 463433, "domain": "test", "transaction": 4099260516, "dispute": null, "amount": 50000, "deducted_amount": 0, "currency": "NGN", "channel": null, "fully_deducted": false, "refunded_by": "ops@seatshare.ng", "refunded_at": null, "expected_at": "2026-12-11T10:00:00.000Z", "settlement": null, "customer_note": "", "merchant_note": "", "createdAt": "2026-12-02T10:00:05.000Z", "updatedAt": "2026-12-02T10:00:05.000Z", "status": "pending" },
+    { "id": 3018290, "integration": 463433, "domain": "test", "transaction": 4099260516, "dispute": null, "amount": 20000, "deducted_amount": 0, "currency": "NGN", "channel": null, "fully_deducted": false, "refunded_by": "ops@seatshare.ng", "refunded_at": null, "expected_at": "2026-12-11T10:00:00.000Z", "settlement": null, "customer_note": "", "merchant_note": "", "createdAt": "2026-12-02T10:00:05.000Z", "updatedAt": "2026-12-02T10:00:05.000Z", "status": "processed" }
+  ],
+  "meta": { "total": 3, "skipped": 0, "perPage": 50, "page": 1, "pageCount": 1 }
+}
