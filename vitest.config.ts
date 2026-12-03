@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/unit/**/*.test.{ts,tsx}', 'tests/integration/**/*.test.ts'],
-    env: loadEnv('test', process.cwd(), ''),
+    env: { CRON_SECRET: 'test-cron-secret-0123456789abcdef0123', ...loadEnv('test', process.cwd(), '') },
     fileParallelism: false,
   },
 });

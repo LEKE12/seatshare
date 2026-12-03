@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { env } from '@/lib/env';
+import { env, isDevToolsEnabled } from '@/lib/env';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
@@ -15,7 +15,7 @@ type DevPayment = { reference: string; amount_kobo: number; status: string; retu
  * Only exists with the fake provider.
  */
 async function ownPayment(reference: string): Promise<DevPayment> {
-  if (env.PAYMENT_PROVIDER !== 'fake') notFound();
+  if (!isDevToolsEnabled() || env.PAYMENT_PROVIDER !== 'fake') notFound();
   const { userId } = await requireUser();
   const db = createAdminSupabase();
   if (isCompanyReference(reference)) {

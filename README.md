@@ -82,3 +82,10 @@ Environment variables are listed in `.env.example`. Never commit `.env.local` or
 
 Identity selfies and driver documents are personal data. Deleting a user (`pnpm user:delete`) removes their files and all their rows; audit log entries are kept with the admin reference cleared.
 Documents of rejected or abandoned draft applications untouched for 90 days are to be deleted. For now this is manual, using the script above; it will be automated in Phase 5.
+
+## Production
+
+- `APP_ENV=production` turns on the production guard. Startup fails if any provider (`IDENTITY_PROVIDER`, `BANK_RESOLVER`, `MAPS_PROVIDER`, `PAYMENT_PROVIDER`, `NOTIFIER`, `MAILER`) is still `fake`. It defaults to `development`.
+- `CRON_SECRET` (at least 32 characters) is required in production. Vercel Cron calls `GET /api/jobs/run` every 5 minutes (see `vercel.json`) with `Authorization: Bearer $CRON_SECRET`.
+- The `fake_*` tables stay in the migrations but are unused in production.
+- The `/dev` pages return 404 in production.
