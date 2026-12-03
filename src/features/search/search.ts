@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MapsProvider } from '@/features/maps/provider';
-import { seatPriceKobo } from '@/features/pricing/pricing';
+import { busSavingKobo, seatPriceKobo } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { addDays, lagosLocalToUtc } from '@/lib/time/lagos';
 import { isRealDate, isValidTime } from '@/features/trips/schedule';
@@ -27,6 +27,7 @@ export type SearchResult = {
   seatsLeft: number;
   seatPriceKobo: number;
   bookingFeeKobo: number;
+  busSavingKobo: number | null;
   womenOnly: boolean;
   flags: string[];
   bookingMode: 'instant' | 'approve';
@@ -90,6 +91,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       r.has_ac && 'AC',
       r.quiet_ride && 'Quiet ride',
     ].filter((f): f is string => typeof f === 'string');
+    const seatPrice = seatPriceKobo(r.segment_m, r.rate_per_km_kobo, settings);
     return {
       instanceId: r.instance_id,
       tripId: r.trip_id,
@@ -102,8 +104,9 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       dropoffName: r.dropoff_name,
       dropoffPosition: r.dropoff_position,
       seatsLeft: r.seats_left,
-      seatPriceKobo: seatPriceKobo(r.segment_m, r.rate_per_km_kobo, settings),
+      seatPriceKobo: seatPrice,
       bookingFeeKobo: settings.bookingFeeKobo,
+      busSavingKobo: busSavingKobo(r.segment_m, seatPrice, settings.bookingFeeKobo, settings),
       womenOnly: r.women_only,
       flags,
       bookingMode,

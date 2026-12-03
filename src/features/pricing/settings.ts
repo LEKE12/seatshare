@@ -15,5 +15,6 @@ export async function getPricingSettings(db: SupabaseClient): Promise<PricingSet
     bookingFeeKobo: data.booking_fee_kobo,
     searchRadiusM: data.search_radius_m,
     holdMinutes: data.hold_minutes,
+    busFarePerKmKobo: data.bus_fare_per_km_kobo,
   };
 }

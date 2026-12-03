@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { FakeMapsProvider } from '@/features/maps/fake-provider';
 import { postTrip, type NewTripInput } from '@/features/trips/post-trip';
-import { seatPriceKobo } from '@/features/pricing/pricing';
+import { busSavingKobo, seatPriceKobo } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { getInstanceDetail, searchTrips, type SearchInput } from '@/features/search/search';
 import { FakeNotifier } from '@/features/notify/fake-notifier';
@@ -75,6 +75,8 @@ describe('searchTrips', () => {
     expect(r.dropoffName).toBe('Marina (CMS)');
     expect(r.seatPriceKobo).toBe(seatPriceKobo(segment, 4000, await getPricingSettings(db)));
     expect(r.bookingFeeKobo).toBe(10000);
+    expect(r.busSavingKobo).toBe(busSavingKobo(segment, r.seatPriceKobo, r.bookingFeeKobo, await getPricingSettings(db)));
+    expect(typeof r.busSavingKobo).toBe('number');
     expect(r.driverName).toBe('Tunde B.');
     expect(r.car).toBe('Toyota Corolla, silver');
     expect(r.seatsLeft).toBe(3);

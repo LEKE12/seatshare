@@ -7,6 +7,7 @@ export type PricingSettings = {
   bookingFeeKobo: number;
   searchRadiusM: number;
   holdMinutes: number;
+  busFarePerKmKobo: number;
 };
 
 export function rateBand(s: PricingSettings): { minKobo: number; maxKobo: number } {
@@ -29,4 +30,15 @@ export function seatPriceKobo(segmentM: number, rateKobo: number, s: PricingSett
   const unit = 1000 * s.roundingKobo;
   const steps = Math.floor((2 * numerator + unit) / (2 * unit));
   return Math.max(s.minSeatPriceKobo, steps * s.roundingKobo);
+}
+
+/** Saving versus a bus fare at busFarePerKmKobo; null when under the 10000 kobo display threshold. */
+export function busSavingKobo(
+  segmentM: number,
+  seatPriceKobo_: number,
+  bookingFeeKobo: number,
+  s: PricingSettings,
+): number | null {
+  const saving = seatPriceKobo(segmentM, s.busFarePerKmKobo, s) - (seatPriceKobo_ + bookingFeeKobo);
+  return saving >= 10000 ? saving : null;
 }

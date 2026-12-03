@@ -1,5 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { busSavingKobo } from '@/features/pricing/pricing';
+import { getPricingSettings } from '@/features/pricing/settings';
 import { getInstanceDetail } from '@/features/search/search';
 
 export type BookingPeriod = 'day' | 'week' | 'month';
@@ -13,6 +15,7 @@ export type Quote = {
   lines: QuoteLine[];
   skipped: Array<{ departureAt: Date; reason: 'full' | 'already_booked' }>;
   totalKobo: number;
+  busSavingKobo: number | null;
 };
 export type QuoteInput = { instanceId: string; pickupPosition: number; dropoffPosition: number; period: BookingPeriod };
 type Deps = { db: SupabaseClient; now?: () => Date };
@@ -99,11 +102,19 @@ export async function quoteBooking(
     return fail('There are no seats left in that period.');
   }
   const totalKobo = lines.reduce((sum, l) => sum + l.seatPriceKobo + l.bookingFeeKobo, 0);
+  const settings = await getPricingSettings(db);
+  let saving: number | null = 0;
+  for (const l of lines) {
+    const s = busSavingKobo(segmentM, l.seatPriceKobo, l.bookingFeeKobo, settings);
+    if (s === null || saving === null) { saving = null; break; }
+    saving += s;
+  }
   return {
     ok: true,
     quote: {
       tripId: chosen.trip_id, pickupPosition: input.pickupPosition, dropoffPosition: input.dropoffPosition,
       period: input.period, segmentM, lines, skipped, totalKobo,
+      busSavingKobo: saving === 0 ? null : saving,
     },
   };
 }

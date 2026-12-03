@@ -1155,6 +1155,7 @@ export type Database = {
         Row: {
           band_max_pct: number;
           band_min_pct: number;
+          bus_fare_per_km_kobo: number;
           booking_fee_kobo: number;
           hold_minutes: number;
           id: number;
@@ -1168,6 +1169,7 @@ export type Database = {
         Insert: {
           band_max_pct: number;
           band_min_pct: number;
+          bus_fare_per_km_kobo?: number;
           booking_fee_kobo: number;
           hold_minutes: number;
           id?: number;
@@ -1180,6 +1182,7 @@ export type Database = {
         Update: {
           band_max_pct?: number;
           band_min_pct?: number;
+          bus_fare_per_km_kobo?: number;
           booking_fee_kobo?: number;
           hold_minutes?: number;
           id?: number;

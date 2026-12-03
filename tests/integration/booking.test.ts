@@ -5,6 +5,8 @@ import type { Database } from '@/lib/supabase/database.types';
 import { FakeMapsProvider } from '@/features/maps/fake-provider';
 import { postTrip, type NewTripInput } from '@/features/trips/post-trip';
 import { FakePaymentProvider } from '@/features/booking/payments/fake-provider';
+import { busSavingKobo } from '@/features/pricing/pricing';
+import { getPricingSettings } from '@/features/pricing/settings';
 import { quoteBooking, type BookingPeriod } from '@/features/booking/quote';
 import { startBooking } from '@/features/booking/start-booking';
 import { searchTrips } from '@/features/search/search';
@@ -228,6 +230,9 @@ describe('week and month bookings', () => {
     expect(q.lines).toHaveLength(5);
     expect(q.skipped).toEqual([]);
     expect(q.totalKobo).toBe(5 * (q.lines[0].seatPriceKobo + 10000));
+    const perLine = busSavingKobo(q.segmentM, q.lines[0].seatPriceKobo, 10000, await getPricingSettings(db));
+    expect(perLine).not.toBeNull();
+    expect(q.busSavingKobo).toBe(perLine! * 5);
     const r = await book(p, monday.id, 'week');
     expect(r.ok).toBe(true);
     if (!r.ok) return;

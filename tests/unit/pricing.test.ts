@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRateAllowed, rateBand, seatPriceKobo, type PricingSettings } from '@/features/pricing/pricing';
+import { busSavingKobo, isRateAllowed, rateBand, seatPriceKobo, type PricingSettings } from '@/features/pricing/pricing';
 
 const S: PricingSettings = {
   ratePerKmKobo: 4000,
@@ -10,6 +10,7 @@ const S: PricingSettings = {
   bookingFeeKobo: 10000,
   searchRadiusM: 2000,
   holdMinutes: 15,
+  busFarePerKmKobo: 6000,
 };
 
 describe('pricing', () => {
@@ -33,5 +34,11 @@ describe('pricing', () => {
     expect(() => seatPriceKobo(-1, 4000, S)).toThrow();
     expect(() => seatPriceKobo(Number.NaN, 4000, S)).toThrow();
     expect(() => seatPriceKobo(Infinity, 4000, S)).toThrow();
+  });
+  it('busSavingKobo', () => {
+    expect(busSavingKobo(20000, 80000, 10000, S)).toBe(30000);
+    expect(busSavingKobo(3000, 15000, 10000, S)).toBeNull();
+    expect(busSavingKobo(20000, 100000, 10000, S)).toBe(10000);
+    expect(busSavingKobo(20000, 100500, 10000, S)).toBeNull();
   });
 });
