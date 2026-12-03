@@ -71,15 +71,18 @@ create policy company_members_select on public.company_members for select to aut
 
 -- Invite code: 8 chars from an unambiguous alphabet, unique.
 create function public._new_invite_code() returns text
-language plpgsql volatile set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   v_code text;
+  v_bytes bytea;
 begin
   loop
     v_code := '';
-    for i in 1..8 loop
-      v_code := v_code || substr(v_alphabet, 1 + floor(random() * 32)::int, 1);
+    v_bytes := extensions.gen_random_bytes(8);
+    -- 32 divides 256, so byte % 32 is unbiased.
+    for i in 0..7 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(v_bytes, i) % 32), 1);
     end loop;
     exit when not exists (select 1 from public.companies where invite_code = v_code);
   end loop;
@@ -130,12 +133,20 @@ begin
   end if;
   select * into v_m from public.company_members where company_id = p_company and user_id = p_user for update;
   if not found then
-    insert into public.company_members (company_id, user_id, role, joined_via, joined_at)
-      values (p_company, p_user, 'admin', 'admin', p_now);
+    begin
+      insert into public.company_members (company_id, user_id, role, joined_via, joined_at)
+        values (p_company, p_user, 'admin', 'admin', p_now);
+    exception when unique_violation then
+      raise exception 'IN_OTHER_COMPANY';
+    end;
   else
-    update public.company_members set role = 'admin', status = 'active', removed_at = null,
-      joined_at = case when v_m.status = 'removed' then p_now else v_m.joined_at end
-      where company_id = p_company and user_id = p_user;
+    begin
+      update public.company_members set role = 'admin', status = 'active', removed_at = null,
+        joined_at = case when v_m.status = 'removed' then p_now else v_m.joined_at end
+        where company_id = p_company and user_id = p_user;
+    exception when unique_violation then
+      raise exception 'IN_OTHER_COMPANY';
+    end;
   end if;
   insert into public.admin_audit_log (admin_id, action, target_id, details, created_at)
     values (p_admin, 'company_set_admin', p_company, jsonb_build_object('user_id', p_user), p_now);
