@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Button, Card, Chip, EmptyState, PageHeader } from '@/components/ui';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
@@ -15,42 +16,57 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
   const can = await canPostTrips(db, userId);
   if (!can.ok) {
     return (
-      <main className="mx-auto w-full max-w-md p-6">
-        <h1 className="text-2xl font-semibold">Drive</h1>
-        <p className="mt-3 text-gray-700">{can.message}</p>
-        <Link href="/driver/apply" className="mt-4 block rounded bg-black p-3 text-center text-white">Become a driver</Link>
+      <main className="mx-auto w-full max-w-md p-4">
+        <PageHeader title="Drive" />
+        <Card>
+          <p className="font-bold">Offer rides and share the cost</p>
+          <p className="mt-1 text-sm text-muted">{can.message}</p>
+          <div className="mt-4">
+            <Button href="/driver/apply" full>Become a driver</Button>
+          </div>
+        </Card>
       </main>
     );
   }
   const trips = await listDriverTrips(db, userId);
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Your trips</h1>
-      {sp.posted === '1' && <p role="status" className="mt-2 text-green-700">Trip posted.</p>}
-      {sp.stopped === '1' && <p role="status" className="mt-2 text-green-700">Trip stopped. Upcoming departures were cancelled.</p>}
-      {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
-      <Link href="/drive/new" className="mt-4 block rounded bg-black p-3 text-center text-white">Post a trip</Link>
-      <Link href="/drive/requests" className="mt-2 block rounded border border-black p-3 text-center">Seat requests</Link>
-      {trips.length === 0 && <p className="mt-6 text-gray-600">You have not posted any trips yet.</p>}
-      <ul className="mt-6 space-y-4">
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Your trips" />
+      {sp.posted === '1' && <p role="status" className="mb-3 text-sm font-semibold text-brand">Trip posted.</p>}
+      {sp.stopped === '1' && <p role="status" className="mb-3 text-sm font-semibold text-brand">Trip stopped. Upcoming departures were cancelled.</p>}
+      {messageForCode(sp.e) && <p role="alert" className="mb-3 text-sm font-semibold text-danger">{messageForCode(sp.e)}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <Button href="/drive/new" full>Offer a ride</Button>
+        <Button href="/drive/requests" variant="outline" full>Seat requests</Button>
+      </div>
+      {trips.length === 0 && (
+        <div className="mt-4">
+          <EmptyState title="No trips yet">You have not posted any trips yet.</EmptyState>
+        </div>
+      )}
+      <ul className="mt-4 space-y-3">
         {trips.map((t) => (
-          <li key={t.id} className="rounded border border-gray-200 p-4">
-            <Link href={`/drive/trips/${t.id}`} className="font-medium underline">{t.stops.map((s) => s.name).join(' → ')}</Link>
-            <p className="mt-1 text-sm text-gray-700">
+          <Card as="li" key={t.id}>
+            <Link href={`/drive/trips/${t.id}`} className="break-words font-bold text-brand">
+              {t.stops.map((s) => s.name).join(' → ')}
+            </Link>
+            <p className="mt-1 text-sm">
               {t.departureTime} ·{' '}
               {t.kind === 'one_off' ? t.oneOffDate : t.daysOfWeek.map((d) => DAY_NAMES[d - 1]).join(', ')}
             </p>
-            <p className="text-sm text-gray-700">
-              {t.seatsOffered} seats · {formatNaira(t.ratePerKmKobo)}/km{t.womenOnly ? ' · Women only' : ''}
-              {t.status === 'stopped' ? ' · Stopped' : ''}
-            </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted">{t.seatsOffered} seats · {formatNaira(t.ratePerKmKobo)}/km</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Chip tone="muted">{t.kind === 'one_off' ? 'One-off' : 'Repeating'}</Chip>
+              {t.womenOnly && <Chip tone="women">Women only</Chip>}
+              {t.status === 'stopped' && <Chip tone="danger">Stopped</Chip>}
+            </div>
+            <p className="mt-2 text-sm text-muted">
               {t.nextDepartureAt
                 ? `Next departure: ${lagosDate(new Date(t.nextDepartureAt))} ${lagosTime(new Date(t.nextDepartureAt))}`
                 : 'No upcoming departures'}
             </p>
-          </li>
+          </Card>
         ))}
       </ul>
     </main>

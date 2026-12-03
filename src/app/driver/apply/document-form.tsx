@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFormStatus } from 'react-dom';
+import { Button, labelClass } from '@/components/ui';
 import { submitDocument } from '@/features/driver/actions';
 import { codeForMessage } from '@/features/driver/messages';
 import { resizeToJpeg } from '@/lib/files/resize';
@@ -17,9 +18,9 @@ const NOT_ALLOWED = 'Please upload a JPG, PNG, WebP or PDF file.';
 function SubmitButton({ replace }: { replace: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <button disabled={pending} className="mt-2 rounded border border-gray-400 px-3 py-1 disabled:opacity-50">
+    <Button type="submit" variant="outline" disabled={pending} className="mt-2 !px-3 !py-2">
       {pending ? 'Uploading…' : replace ? 'Replace' : 'Upload'}
-    </button>
+    </Button>
   );
 }
 
@@ -59,15 +60,15 @@ export function DocumentForm({ kind, label, pdf, uploaded, inputClass }: {
   }
 
   return (
-    <form action={action} className="mt-3 border-t border-gray-100 pt-3">
+    <form action={action} className="mt-3 border-t border-line pt-3">
       <input type="hidden" name="kind" value={kind} />
-      <label className="block">
-        {label} <span className={uploaded ? 'text-green-700' : 'text-gray-500'}>({uploaded ? 'uploaded' : 'missing'})</span>
+      <label className={`${labelClass} mb-0`}>
+        {label} <span className={uploaded ? 'text-brand' : 'text-muted'}>({uploaded ? 'uploaded' : 'missing'})</span>
         <input name="file" type="file" required
           accept={pdf ? 'image/jpeg,image/png,image/webp,application/pdf' : 'image/jpeg,image/png,image/webp'} className={inputClass} />
       </label>
       <SubmitButton replace={uploaded} />
-      {message && <p role="alert" className="mt-2 text-red-700">{message}</p>}
+      {message && <p role="alert" className="mt-2 text-sm font-semibold text-danger">{message}</p>}
     </form>
   );
 }

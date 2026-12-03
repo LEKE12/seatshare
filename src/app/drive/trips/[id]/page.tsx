@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Avatar, Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { notFound } from 'next/navigation';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
@@ -22,63 +23,71 @@ export default async function DriverTripPage({
   const rateable = await listRateablePassengers(createAdminSupabase(), userId, id, new Date());
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <Link href="/drive" className="text-sm underline">Your trips</Link>
-      <h1 className="mt-2 text-2xl font-semibold">{trip.stops.map((s) => s.name).join(' → ')}</h1>
-      {sp.cancelled === '1' && <p role="status" className="mt-2 text-green-700">Departure cancelled. Passengers are being refunded.</p>}
-      {messageForCode(sp.e) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.e)}</p>}
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title={trip.stops.map((s) => s.name).join(' → ')} back={{ href: '/drive', label: 'Your trips' }} />
+      {sp.cancelled === '1' && <p role="status" className="mb-3 text-sm font-semibold text-brand">Departure cancelled. Passengers are being refunded.</p>}
+      {messageForCode(sp.e) && <p role="alert" className="mb-3 text-sm font-semibold text-danger">{messageForCode(sp.e)}</p>}
       {trip.kind === 'repeating' && trip.status === 'active' && (
-        <form action={stopTripAction} className="mt-3">
+        <form action={stopTripAction} className="mb-4">
           <input type="hidden" name="trip" value={trip.id} />
-          <button type="submit" className="text-sm underline">Stop this trip</button>
-          <p className="text-xs text-gray-600">Cancels every upcoming day. Late cancellations count as strikes.</p>
+          <Button type="submit" variant="outline" className="!border-danger !text-danger" full>Stop this trip</Button>
+          <p className="mt-1 text-xs text-muted">Cancels every upcoming day. Late cancellations count as strikes.</p>
         </form>
       )}
       {rateable.length > 0 && (
-        <section className="mt-4 rounded border border-gray-200 p-4">
-          <h2 className="font-medium">Rate your passengers</h2>
+        <Card as="section" className="mb-4">
+          <h2 className="font-bold">Rate your passengers</h2>
           <ul className="mt-2 space-y-1">
             {rateable.map((p) => (
               <li key={p.bookingId}>
-                <Link href={`/rate/${p.bookingId}`} className="underline">Rate {p.name}</Link>
-                <span className="text-sm text-gray-600"> · {lagosDate(p.departureAt)}</span>
+                <Link href={`/rate/${p.bookingId}`} className="font-semibold text-brand">Rate {p.name}</Link>
+                <span className="text-sm text-muted"> · {lagosDate(p.departureAt)}</span>
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
-      {trip.instances.length === 0 && <p className="mt-6 text-gray-600">No departures in the next 14 days.</p>}
-      <ul className="mt-6 space-y-4">
+      {trip.instances.length === 0 && <EmptyState title="No departures">No departures in the next 14 days.</EmptyState>}
+      <ul className="space-y-3">
         {trip.instances.map((i) => (
-          <li key={i.id} className="rounded border border-gray-200 p-4">
-            <p className="font-medium">{lagosDate(i.departureAt)} {lagosTime(i.departureAt)}</p>
-            <p className="text-sm text-gray-700">
+          <Card as="li" key={i.id}>
+            <p className="font-bold">{lagosDate(i.departureAt)} {lagosTime(i.departureAt)}</p>
+            <p className="mt-1 text-sm text-muted">
               {i.booked} of {i.seatsOffered} seats booked{i.held > 0 ? ` · ${i.held} held` : ''}
             </p>
             {i.passengers.length > 0 && (
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-3 space-y-2">
                 {i.passengers.map((p) => (
-                  <li key={p.bookingId}>
-                    <p>{p.name}</p>
-                    <p className="text-sm text-gray-700">{p.pickupName} → {p.dropoffName}</p>
-                    {p.conversationId && (
-                      <Link href={`/messages/${p.conversationId}`} className="text-sm underline">Open conversation</Link>
-                    )}
-                    <form action={openDriverChatAction}>
-                      <input type="hidden" name="booking" value={p.bookingId} />
-                      <button type="submit" className="text-sm underline">Message</button>
-                    </form>
+                  <li key={p.bookingId} className="rounded-xl bg-page p-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={p.name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-semibold">{p.name}</p>
+                        <p className="break-words text-sm text-muted">{p.pickupName} → {p.dropoffName}</p>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-brand">
+                      {p.conversationId && (
+                        <Link href={`/messages/${p.conversationId}`}>Open conversation</Link>
+                      )}
+                      <form action={openDriverChatAction}>
+                        <input type="hidden" name="booking" value={p.bookingId} />
+                        <button type="submit" className="font-semibold text-brand">Message</button>
+                      </form>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            <Link href={`/drive/trips/${trip.id}/run?i=${i.id}`} className="mt-2 block text-sm underline">Run this trip</Link>
-            <form action={cancelInstanceAction} className="mt-2">
-              <input type="hidden" name="trip" value={trip.id} />
-              <input type="hidden" name="instance" value={i.id} />
-              <button type="submit" className="text-sm underline">Cancel this day</button>
-            </form>
-          </li>
+            <div className="mt-3 space-y-2">
+              <Button href={`/drive/trips/${trip.id}/run?i=${i.id}`} full>Run this trip</Button>
+              <form action={cancelInstanceAction}>
+                <input type="hidden" name="trip" value={trip.id} />
+                <input type="hidden" name="instance" value={i.id} />
+                <Button type="submit" variant="outline" className="!border-danger !text-danger" full>Cancel this day</Button>
+              </form>
+            </div>
+          </Card>
         ))}
       </ul>
     </main>

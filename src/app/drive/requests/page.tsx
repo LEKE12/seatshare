@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Avatar, Button, Card, Chip, EmptyState, PageHeader } from "@/components/ui";
 import { requireVerified } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { lagosDate, lagosTime } from "@/lib/time/lagos";
@@ -16,65 +16,55 @@ export default async function RequestsPage({
   const sp = await searchParams;
   const requests = await listPendingRequests(createAdminSupabase(), userId);
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Seat requests</h1>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Seat requests" back={{ href: "/drive", label: "Back to your trips" }} />
       {sp.done === "approved" && (
-        <p role="status" className="mt-2 text-green-700">
+        <p role="status" className="mb-3 text-sm font-semibold text-brand">
           Request accepted.
         </p>
       )}
       {sp.done === "declined" && (
-        <p role="status" className="mt-2 text-green-700">
+        <p role="status" className="mb-3 text-sm font-semibold text-brand">
           Request declined. The passenger is refunded.
         </p>
       )}
       {messageForCode(sp.e) && (
-        <p role="alert" className="mt-2 text-red-700">
+        <p role="alert" className="mb-3 text-sm font-semibold text-danger">
           {messageForCode(sp.e)}
         </p>
       )}
-      {requests.length === 0 && (
-        <p className="mt-4 text-gray-600">No requests waiting.</p>
-      )}
-      <ul className="mt-4 space-y-4">
+      {requests.length === 0 && <EmptyState title="No requests waiting">New seat requests will show up here.</EmptyState>}
+      <ul className="space-y-3">
         {requests.map((r) => (
-          <li key={r.paymentId} className="rounded border p-4">
-            <p className="font-medium">{r.passenger}</p>
-            <p className="text-sm text-gray-700">
-              {reputationLabel({ avg: r.rating, trips: r.trips })}
-            </p>
-            <p className="mt-1">{r.route}</p>
-            <p className="text-sm text-gray-700">
+          <Card as="li" key={r.paymentId}>
+            <div className="flex items-center gap-3">
+              <Avatar name={r.passenger} />
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-bold">{r.passenger}</p>
+                <p className="text-sm text-muted">{reputationLabel({ avg: r.rating, trips: r.trips })}</p>
+              </div>
+            </div>
+            <p className="mt-3 break-words text-sm font-semibold">{r.route}</p>
+            <p className="text-sm text-muted">
               {r.days.length === 1
                 ? `${lagosDate(r.days[0])} ${lagosTime(r.days[0])}`
                 : `${r.days.length} days from ${lagosDate(r.days[0])} ${lagosTime(r.days[0])}`}
             </p>
-            <p className="text-sm text-gray-600">
-              Accept before {lagosTime(r.expiresAt)}
-            </p>
-            <form action={decideRequestAction} className="mt-2 flex gap-2">
+            <div className="mt-2">
+              <Chip tone="accent">Accept before {lagosTime(r.expiresAt)}</Chip>
+            </div>
+            <form action={decideRequestAction} className="mt-3 grid grid-cols-2 gap-2">
               <input type="hidden" name="payment" value={r.paymentId} />
-              <button
-                name="decision"
-                value="approve"
-                className="rounded bg-black px-4 py-2 text-white"
-              >
+              <Button type="submit" name="decision" value="approve">
                 Accept
-              </button>
-              <button
-                name="decision"
-                value="decline"
-                className="rounded border border-black px-4 py-2"
-              >
+              </Button>
+              <Button type="submit" name="decision" value="decline" variant="outline">
                 Decline
-              </button>
+              </Button>
             </form>
-          </li>
+          </Card>
         ))}
       </ul>
-      <Link href="/drive" className="mt-6 block underline">
-        Back to your trips
-      </Link>
     </main>
   );
 }

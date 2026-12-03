@@ -5,6 +5,7 @@ import { rateBand } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { canPostTrips } from '@/features/trips/queries';
 import { messageForCode } from '@/features/trips/messages';
+import { PageHeader } from '@/components/ui';
 import { NewTripForm } from './new-trip-form';
 
 export default async function NewTripPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -17,9 +18,9 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Post a trip</h1>
-      {sp.error && messageForCode(sp.error) && <p role="alert" className="mt-2 text-red-700">{messageForCode(sp.error)}</p>}
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Post a trip" back={{ href: '/drive', label: 'Your trips' }} />
+      {sp.error && messageForCode(sp.error) && <p role="alert" className="mb-3 text-sm font-semibold text-danger">{messageForCode(sp.error)}</p>}
       <NewTripForm
         maxSeats={can.vehicleSeats - 1}
         isFemale={can.gender === 'female'}

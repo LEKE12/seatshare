@@ -5,6 +5,8 @@ import {
   arriveAtStopAction, boardPassengerAction, dropOffAction, endTripAction, markNoShowAction,
   sendQuickMessageAction, startTripAction, updateLocationAction,
 } from '@/features/tripday/actions';
+import { Avatar, Button, Card, Chip, RouteLine } from '@/components/ui';
+import type { ChipTone } from '@/components/ui';
 import { QUICK_MESSAGES } from '@/features/tripday/quick-texts';
 import { EmergencySheet } from '@/features/safety/emergency-sheet';
 
@@ -137,64 +139,90 @@ export function RunClient({
     });
   }
 
+  const statusChip = (st: string): { tone: ChipTone; label: string } =>
+    st === 'boarded' ? { tone: 'brand', label: 'On board' }
+      : st === 'confirmed' ? { tone: 'accent', label: 'Waiting' }
+      : st === 'no_show' ? { tone: 'danger', label: 'No-show' }
+      : { tone: 'muted', label: 'Dropped off' };
+  const small = 'rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-brand disabled:opacity-50';
+
   return (
-    <section className="mt-4 space-y-4">
-      {message && <p role="status" className="text-sm">{message}</p>}
-      {!geoSupported && status === 'in_progress' && <p role="alert" className="text-sm text-amber-700">This browser cannot share your location.</p>}
-      {geoNote && <p role="alert" className="text-sm text-amber-700">{geoNote}</p>}
+    <section className="space-y-4">
+      {message && <p role="status" className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand">{message}</p>}
+      {!geoSupported && status === 'in_progress' && <p role="alert" className="text-sm text-accent-ink">This browser cannot share your location.</p>}
+      {geoNote && <p role="alert" className="text-sm text-accent-ink">{geoNote}</p>}
       {status === 'scheduled' && (
-        <button type="button" onClick={start} disabled={pending} className="rounded bg-black px-4 py-2 text-white disabled:opacity-50">
-          Start trip
-        </button>
+        <Button onClick={start} disabled={pending} full className="py-4 text-lg">Start trip</Button>
       )}
       {status === 'in_progress' && (
-        <>
-          <p className="font-medium">{nextStop ? `Next stop: ${nextStop.name}` : 'No one is waiting at the next stops.'}</p>
-          <form onSubmit={board} className="flex gap-2">
+        <Card as="section" className="space-y-4">
+          <p className="font-bold">{nextStop ? `Next stop: ${nextStop.name}` : 'No one is waiting at the next stops.'}</p>
+          <form onSubmit={board} className="flex items-center gap-2">
             <label className="sr-only" htmlFor="code">Boarding code</label>
             <input id="code" inputMode="numeric" pattern="\d{4}" maxLength={4} value={code}
-              onChange={(e) => setCode(e.target.value)} placeholder="4-digit code" className="w-32 rounded border p-2" />
-            <button type="submit" disabled={pending || code.length !== 4} className="rounded border px-3 py-2 disabled:opacity-50">Board</button>
+              onChange={(e) => setCode(e.target.value)} placeholder="0000" autoComplete="one-time-code"
+              className="w-40 rounded-xl border border-line bg-white px-3 py-3 text-center font-mono text-3xl font-bold tracking-[0.4em] text-ink placeholder:text-line focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" />
+            <Button type="submit" disabled={pending || code.length !== 4} className="flex-1">Board</Button>
           </form>
-          <button type="button" onClick={end} disabled={pending} className="rounded border px-3 py-2 disabled:opacity-50">End trip</button>
-        </>
+          <Button onClick={end} disabled={pending} variant="outline" className="!border-danger !text-danger" full>End trip</Button>
+        </Card>
       )}
-      {status !== 'scheduled' && status !== 'in_progress' && <p className="text-gray-700">This trip is {status.replace('_', ' ')}.</p>}
+      {status !== 'scheduled' && status !== 'in_progress' && <p className="text-muted">This trip is {status.replace('_', ' ')}.</p>}
       {status !== 'completed' && status !== 'cancelled' && <EmergencySheet instanceId={instanceId} contactCount={contactCount} />}
+      <Card as="section">
+        <h2 className="mb-3 font-bold">Stops</h2>
+        <RouteLine
+          stops={stops.map((s) => ({
+            name: s.name,
+            time: arrivals[s.position] ? lagosClock(new Date(arrivals[s.position])) : undefined,
+            dim: !!arrivals[s.position],
+          }))}
+        />
+      </Card>
       <div>
-        <h2 className="text-lg font-medium">Passengers by stop</h2>
+        <h2 className="text-lg font-bold">Passengers by stop</h2>
         {stops.map((s) => {
           const here = passengers.filter((p) => p.pickupPosition === s.position);
           if (here.length === 0) return null;
           return (
-            <div key={s.position} className="mt-2">
-              <p className="font-medium">{s.name}</p>
+            <div key={s.position} className="mt-3">
+              <p className="break-words font-semibold">{s.name}</p>
               {status === 'in_progress' && (arrivals[s.position]
-                ? <p className="text-sm text-gray-700">Arrived at {lagosClock(new Date(arrivals[s.position]))}</p>
-                : <button type="button" onClick={() => arrive(s.position)} disabled={pending} className="rounded border px-2 py-1 text-sm">Arrived at {s.name}</button>)}
-              <ul className="space-y-2">
-                {here.map((p) => (
-                  <li key={p.bookingId} className="rounded border p-2">
-                    <p>{p.name} {p.status === 'boarded' ? '· on board' : p.status === 'confirmed' ? '· waiting' : p.status === 'no_show' ? '· no-show' : '· dropped off'}</p>
-                    {status === 'in_progress' && p.status === 'boarded' && (
-                      <button type="button" onClick={() => dropped(p.bookingId)} disabled={pending} className="mt-1 rounded border px-2 py-1 text-sm">Dropped off</button>
-                    )}
-                    {status === 'in_progress' && p.status === 'confirmed' && arrivals[p.pickupPosition]
-                      && clock >= new Date(arrivals[p.pickupPosition]).getTime() + noShowWaitMinutes * 60_000 && (
-                      <button type="button" onClick={() => noShow(p.bookingId)} disabled={pending} className="mt-1 rounded border px-2 py-1 text-sm">No-show</button>
-                    )}
-                    <div className="mt-1 flex flex-wrap gap-2">
-                      {QUICK_MESSAGES.driver.map((t) => (
-                        <button key={t} type="button" onClick={() => quick(p.bookingId, t)} disabled={pending} className="rounded border px-2 py-1 text-xs">{t}</button>
-                      ))}
-                    </div>
-                  </li>
-                ))}
+                ? <p className="text-sm text-muted">Arrived at {lagosClock(new Date(arrivals[s.position]))}</p>
+                : <button type="button" onClick={() => arrive(s.position)} disabled={pending} className={`mt-1 ${small}`}>Arrived at {s.name}</button>)}
+              <ul className="mt-2 space-y-2">
+                {here.map((p) => {
+                  const chip = statusChip(p.status);
+                  return (
+                    <Card as="li" key={p.bookingId} className="!p-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={p.name} size="sm" />
+                        <p className="min-w-0 flex-1 break-words font-semibold">{p.name}</p>
+                        <Chip tone={chip.tone}>{chip.label}</Chip>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {status === 'in_progress' && p.status === 'boarded' && (
+                          <button type="button" onClick={() => dropped(p.bookingId)} disabled={pending} className={small}>Dropped off</button>
+                        )}
+                        {status === 'in_progress' && p.status === 'confirmed' && arrivals[p.pickupPosition]
+                          && clock >= new Date(arrivals[p.pickupPosition]).getTime() + noShowWaitMinutes * 60_000 && (
+                          <button type="button" onClick={() => noShow(p.bookingId)} disabled={pending} className={small}>No-show</button>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {QUICK_MESSAGES.driver.map((t) => (
+                          <button key={t} type="button" onClick={() => quick(p.bookingId, t)} disabled={pending}
+                            className="rounded-full border border-line bg-page px-3 py-1 text-xs text-muted disabled:opacity-50">{t}</button>
+                        ))}
+                      </div>
+                    </Card>
+                  );
+                })}
               </ul>
             </div>
           );
         })}
-        {passengers.length === 0 && <p className="text-gray-600">No confirmed passengers.</p>}
+        {passengers.length === 0 && <p className="mt-2 text-muted">No confirmed passengers.</p>}
       </div>
     </section>
   );
