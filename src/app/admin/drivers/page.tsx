@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { lagosDate } from '@/lib/time/lagos';
 import { Card, EmptyState, PageHeader } from '@/components/ui';
 import { listPendingApplications } from '@/features/admin/review';
 
@@ -27,7 +28,7 @@ export default async function AdminDriversPage({ searchParams }: { searchParams:
                   <p className="break-words font-semibold">{r.fullName}</p>
                   <p className="break-words text-sm">{[r.plate, [r.make, r.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</p>
                   <p className="text-sm text-muted">
-                    {r.submittedAt ? new Date(r.submittedAt).toLocaleDateString('en-GB') : ''} · {r.daysWaiting} {r.daysWaiting === 1 ? 'day' : 'days'} waiting
+                    {r.submittedAt ? lagosDate(new Date(r.submittedAt)) : ''} · {r.daysWaiting} {r.daysWaiting === 1 ? 'day' : 'days'} waiting
                   </p>
                 </Card>
               </Link>

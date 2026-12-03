@@ -32,7 +32,7 @@ export function BarActions({ signedIn, name }: { signedIn: boolean; name: string
         </Link>
       ) : (
         pathname !== '/login' && (
-          <Link href="/login" className="text-sm font-semibold text-brand">
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="text-sm font-semibold text-brand">
             Log in
           </Link>
         )

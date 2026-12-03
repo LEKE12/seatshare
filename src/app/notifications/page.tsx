@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, Chip, EmptyState, PageHeader } from "@/components/ui";
+import { lagosDateLabel, lagosTime } from "@/lib/time/lagos";
 import { requireUser } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -37,9 +38,7 @@ export default async function NotificationsPage() {
                 </p>
                 <p className="mt-0.5 break-words text-sm text-ink">{n.body}</p>
                 <p className="mt-1 text-xs text-muted">
-                  {new Date(n.created_at).toLocaleString("en-NG", {
-                    timeZone: "Africa/Lagos",
-                  })}
+                  {lagosDateLabel(new Date(n.created_at))} {lagosTime(new Date(n.created_at))}
                 </p>
               </>
             );

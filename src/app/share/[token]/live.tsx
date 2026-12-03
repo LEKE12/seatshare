@@ -25,7 +25,7 @@ export function ShareView({ trip }: { trip: SharedTrip | null }) {
       </div>
       <dl className="space-y-2 text-sm">
         <div><dt className="text-muted">Route</dt><dd className="break-words font-medium">{trip.route}</dd></div>
-        <div><dt className="text-muted">Car</dt><dd className="break-words font-medium">{trip.car}</dd></div>
+        {trip.car && <div><dt className="text-muted">Car</dt><dd className="break-words font-medium">{trip.car}</dd></div>}
         <div><dt className="text-muted">Plate</dt><dd className="font-medium">{trip.plate}</dd></div>
       </dl>
     </Card>

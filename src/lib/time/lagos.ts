@@ -46,3 +46,12 @@ export function isoWeekday(date: string): number {
 export function addDays(date: string, days: number): string {
   return formatDate(new Date(parseDate(date) + days * MS_PER_DAY));
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Friendly Lagos date for display, e.g. "Thu 3 Dec". */
+export function lagosDateLabel(at: Date): string {
+  const s = shifted(at);
+  return `${WEEKDAYS[s.getUTCDay()]} ${s.getUTCDate()} ${MONTHS[s.getUTCMonth()]}`;
+}

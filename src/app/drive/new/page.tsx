@@ -19,7 +19,7 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="mx-auto w-full max-w-md p-4">
-      <PageHeader title="Post a trip" back={{ href: '/drive', label: 'Your trips' }} />
+      <PageHeader title="Offer a ride" back={{ href: '/drive', label: 'Your trips' }} />
       {sp.error && messageForCode(sp.error) && <p role="alert" className="mb-3 text-sm font-semibold text-danger">{messageForCode(sp.error)}</p>}
       <NewTripForm
         maxSeats={can.vehicleSeats - 1}

@@ -2,7 +2,7 @@ import { Card, EmptyState, PageHeader } from '@/components/ui';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate } from '@/lib/time/lagos';
+import { lagosDateLabel } from '@/lib/time/lagos';
 import { getDriverEarnings } from '@/features/settlement/earnings';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,7 @@ export default async function EarningsPage() {
             <Card as="li" key={i} className="flex items-center justify-between gap-3 !p-3">
               <span className="min-w-0">
                 <span className="block break-words font-semibold">{r.route}</span>
-                <span className="block break-words text-sm text-muted">{lagosDate(r.date)} · {r.passenger}</span>
+                <span className="block break-words text-sm text-muted">{lagosDateLabel(r.date)} · {r.passenger}</span>
               </span>
               <span className="shrink-0 text-right">
                 <span className="block font-bold">{formatNaira(r.amountKobo)}</span>

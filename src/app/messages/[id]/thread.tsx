@@ -4,9 +4,11 @@ import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { sendMessageAction } from "@/features/chat/actions";
+import { QUICK_MESSAGES } from "@/features/tripday/quick-texts";
 import { OFF_APP_WARNING } from "@/features/chat/mask";
 
-const QUICK = ["I'm at the pickup", "On my way", "Running 5 min late"];
+// The thread does not know the viewer's role, so offer the shared quick replies for both.
+const QUICK = Array.from(new Set([...QUICK_MESSAGES.passenger, ...QUICK_MESSAGES.driver]));
 
 type Msg = { id: string; senderId: string; body: string; flagged: boolean };
 

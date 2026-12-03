@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireActiveOrPaused } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getRunView } from '@/features/tripday/queries';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { RunClient } from './run-client';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +22,7 @@ export default async function RunPage({
   return (
     <main className="mx-auto w-full max-w-md p-4">
       <PageHeader title={view.stops.map((s) => s.name).join(' → ')} back={{ href: `/drive/trips/${id}`, label: 'Back to trip' }}>
-        {lagosDate(view.departureAt)} {lagosTime(view.departureAt)}
+        {lagosDateLabel(view.departureAt)} {lagosTime(view.departureAt)}
       </PageHeader>
       <RunClient
         instanceId={view.instanceId}

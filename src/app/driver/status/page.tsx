@@ -41,7 +41,7 @@ export default async function StatusPage() {
         )}
         {app?.status === 'rejected' && (
           <>
-            <Chip tone="danger">Not approved</Chip>
+            <Chip tone="muted">Not approved</Chip>
             <p className="font-semibold">Not approved.</p>
             {app.rejectionReason && <p className="break-words text-sm">Reason: {app.rejectionReason}</p>}
             <Button href="/driver/apply" full>Edit and resubmit</Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isoWeekday, lagosDate, lagosLocalToUtc, lagosTime } from '@/lib/time/lagos';
+import { addDays, isoWeekday, lagosDate, lagosDateLabel, lagosLocalToUtc, lagosTime } from '@/lib/time/lagos';
 
 describe('lagos time', () => {
   it('converts local to UTC', () => {
@@ -9,6 +9,10 @@ describe('lagos time', () => {
   it('derives Lagos date and time', () => {
     expect(lagosDate(new Date('2026-11-30T23:30:00Z'))).toBe('2026-12-01');
     expect(lagosTime(new Date('2026-11-30T23:30:00Z'))).toBe('00:30');
+  });
+  it('friendly Lagos date label', () => {
+    expect(lagosDateLabel(new Date('2026-12-03T05:00:00Z'))).toBe('Thu 3 Dec');
+    expect(lagosDateLabel(new Date('2026-11-30T23:30:00Z'))).toBe('Tue 1 Dec');
   });
   it('isoWeekday', () => {
     expect(isoWeekday('2026-12-07')).toBe(1);

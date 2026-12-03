@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { getInstanceDetail } from '@/features/search/search';
 import { openChatAction } from '@/features/chat/actions';
 import { formatNaira } from '@/lib/money';
@@ -46,7 +46,7 @@ export default async function TripPage({
             dim: s.position < detail.pickupPosition || s.position > detail.dropoffPosition,
           }))}
         />
-        <p className="text-xs text-muted">{lagosDate(r.pickupAt)}</p>
+        <p className="text-xs text-muted">{lagosDateLabel(r.pickupAt)}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {r.womenOnly && <Chip tone="women">Women only</Chip>}
           {r.flags.map((f) => <Chip key={f} tone="muted">{f}</Chip>)}

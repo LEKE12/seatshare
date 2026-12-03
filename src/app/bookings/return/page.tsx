@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings, listRequestsOfPayment } from '@/features/booking/my-bookings';
@@ -56,7 +56,7 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
             <p className="flex items-center gap-2 font-semibold"><Chip tone="brand">Confirmed</Chip> Your rides are confirmed.</p>
             <ul className="space-y-1 text-sm">
               {confirmed.map((b) => (
-                <li key={b.id}>{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)} · {b.pickupName} → {b.dropoffName}</li>
+                <li key={b.id}>{lagosDateLabel(b.pickupAt)} {lagosTime(b.pickupAt)} · {b.pickupName} → {b.dropoffName}</li>
               ))}
             </ul>
           </>

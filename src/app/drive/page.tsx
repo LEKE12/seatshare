@@ -3,7 +3,7 @@ import { Button, Card, Chip, EmptyState, PageHeader } from '@/components/ui';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosLocalToUtc, lagosTime } from '@/lib/time/lagos';
 import { messageForCode } from '@/features/cancel/messages';
 import { canPostTrips, listDriverTrips } from '@/features/trips/queries';
 
@@ -24,6 +24,9 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
           <div className="mt-4">
             <Button href="/driver/apply" full>Become a driver</Button>
           </div>
+          <p className="mt-3 text-center text-sm">
+            <Link href="/driver/status" className="font-semibold text-brand">Application status</Link>
+          </p>
         </Card>
       </main>
     );
@@ -40,6 +43,10 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
         <Button href="/drive/new" full>Offer a ride</Button>
         <Button href="/drive/requests" variant="outline" full>Seat requests</Button>
       </div>
+      <p className="mt-3 flex gap-4 text-sm font-semibold">
+        <Link href="/drive/earnings" className="text-brand">Earnings</Link>
+        <Link href="/driver/status" className="text-brand">Application status</Link>
+      </p>
       {trips.length === 0 && (
         <div className="mt-4">
           <EmptyState title="No trips yet">You have not posted any trips yet.</EmptyState>
@@ -53,17 +60,17 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
             </Link>
             <p className="mt-1 text-sm">
               {t.departureTime} ·{' '}
-              {t.kind === 'one_off' ? t.oneOffDate : t.daysOfWeek.map((d) => DAY_NAMES[d - 1]).join(', ')}
+              {t.kind === 'one_off' ? (t.oneOffDate ? lagosDateLabel(lagosLocalToUtc(t.oneOffDate, '12:00')) : '') : t.daysOfWeek.map((d) => DAY_NAMES[d - 1]).join(', ')}
             </p>
             <p className="text-sm text-muted">{t.seatsOffered} seats · {formatNaira(t.ratePerKmKobo)}/km</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Chip tone="muted">{t.kind === 'one_off' ? 'One-off' : 'Repeating'}</Chip>
               {t.womenOnly && <Chip tone="women">Women only</Chip>}
-              {t.status === 'stopped' && <Chip tone="danger">Stopped</Chip>}
+              {t.status === 'stopped' && <Chip tone="muted">Stopped</Chip>}
             </div>
             <p className="mt-2 text-sm text-muted">
               {t.nextDepartureAt
-                ? `Next departure: ${lagosDate(new Date(t.nextDepartureAt))} ${lagosTime(new Date(t.nextDepartureAt))}`
+                ? `Next departure: ${lagosDateLabel(new Date(t.nextDepartureAt))} ${lagosTime(new Date(t.nextDepartureAt))}`
                 : 'No upcoming departures'}
             </p>
           </Card>

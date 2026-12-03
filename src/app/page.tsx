@@ -3,7 +3,7 @@ import { Button, Card, Chip, fieldClass, IconCheck, IconShield, IconTicket, labe
 import { listMyBookings } from '@/features/booking/my-bookings';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDate, lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { PlacePicker } from './search/place-picker';
 
 export default async function Home() {
@@ -51,7 +51,7 @@ export default async function Home() {
           <Link href={`/rides/${next.id}`} className="block">
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <b>{lagosDate(next.pickupAt)} · {lagosTime(next.pickupAt)}</b>
+                <b>{lagosDateLabel(next.pickupAt)} · {lagosTime(next.pickupAt)}</b>
                 <Chip tone={next.status === 'confirmed' ? 'brand' : 'accent'}>
                   {next.status === 'confirmed' ? 'Confirmed' : 'Requested'}
                 </Chip>

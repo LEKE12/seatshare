@@ -1,7 +1,7 @@
 import { Avatar, Button, Card, Chip, EmptyState, PageHeader } from "@/components/ui";
 import { requireVerified } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { lagosDate, lagosTime } from "@/lib/time/lagos";
+import { lagosDateLabel, lagosTime } from "@/lib/time/lagos";
 import { messageForCode } from "@/features/cancel/messages";
 import { reputationLabel } from "@/features/reviews/format";
 import { listPendingRequests } from "@/features/requests/requests";
@@ -47,8 +47,8 @@ export default async function RequestsPage({
             <p className="mt-3 break-words text-sm font-semibold">{r.route}</p>
             <p className="text-sm text-muted">
               {r.days.length === 1
-                ? `${lagosDate(r.days[0])} ${lagosTime(r.days[0])}`
-                : `${r.days.length} days from ${lagosDate(r.days[0])} ${lagosTime(r.days[0])}`}
+                ? `${lagosDateLabel(r.days[0])} ${lagosTime(r.days[0])}`
+                : `${r.days.length} days from ${lagosDateLabel(r.days[0])} ${lagosTime(r.days[0])}`}
             </p>
             <div className="mt-2">
               <Chip tone="accent">Accept before {lagosTime(r.expiresAt)}</Chip>

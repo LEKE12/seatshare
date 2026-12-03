@@ -3,7 +3,7 @@ import { Avatar, Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { notFound } from 'next/navigation';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { messageForCode } from '@/features/cancel/messages';
 import { openDriverChatAction } from '@/features/tripday/actions';
 import { cancelInstanceAction, stopTripAction } from '@/features/cancel/actions';
@@ -41,7 +41,7 @@ export default async function DriverTripPage({
             {rateable.map((p) => (
               <li key={p.bookingId}>
                 <Link href={`/rate/${p.bookingId}`} className="font-semibold text-brand">Rate {p.name}</Link>
-                <span className="text-sm text-muted"> · {lagosDate(p.departureAt)}</span>
+                <span className="text-sm text-muted"> · {lagosDateLabel(p.departureAt)}</span>
               </li>
             ))}
           </ul>
@@ -51,7 +51,7 @@ export default async function DriverTripPage({
       <ul className="space-y-3">
         {trip.instances.map((i) => (
           <Card as="li" key={i.id}>
-            <p className="font-bold">{lagosDate(i.departureAt)} {lagosTime(i.departureAt)}</p>
+            <p className="font-bold">{lagosDateLabel(i.departureAt)} {lagosTime(i.departureAt)}</p>
             <p className="mt-1 text-sm text-muted">
               {i.booked} of {i.seatsOffered} seats booked{i.held > 0 ? ` · ${i.held} held` : ''}
             </p>

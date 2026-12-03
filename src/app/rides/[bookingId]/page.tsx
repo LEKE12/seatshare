@@ -5,7 +5,7 @@ import { openChatAction } from '@/features/chat/actions';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getRideView } from '@/features/tripday/queries';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { getRideReviewState } from '@/features/reviews/queries';
 import { reportProblemAction } from '@/features/reviews/actions';
 import { messageForCode } from '@/features/reviews/messages';
@@ -59,7 +59,7 @@ export default async function RidePage({ params, searchParams }: { params: Promi
       {!live && (
         <>
           <PageHeader title={`${v.pickupName} → ${v.dropoffName}`} back={{ href: '/bookings', label: 'My bookings' }}>
-            Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)}
+            Pickup {lagosDateLabel(v.pickupAt)} {lagosTime(v.pickupAt)}
           </PageHeader>
           {details}
         </>
@@ -75,7 +75,7 @@ export default async function RidePage({ params, searchParams }: { params: Promi
           staleSeconds={v.staleSeconds}
           contactCount={contactCount ?? 0}
           title={`${v.pickupName} → ${v.dropoffName}`}
-          pickupText={`Pickup ${lagosDate(v.pickupAt)} ${lagosTime(v.pickupAt)}`}
+          pickupText={`Pickup ${lagosDateLabel(v.pickupAt)} ${lagosTime(v.pickupAt)}`}
         >
           {details}
         </Live>

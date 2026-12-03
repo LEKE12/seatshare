@@ -7,7 +7,7 @@ const tones: Record<ChipTone, string> = {
   accent: "bg-accent-soft text-accent-ink",
   women: "bg-women-soft text-women",
   muted: "bg-page text-muted border border-line",
-  danger: "bg-danger/10 text-danger",
+  danger: "bg-danger/10 text-[#B42318]",
 };
 
 export function Chip({ tone = "brand", children }: { tone?: ChipTone; children: ReactNode }) {

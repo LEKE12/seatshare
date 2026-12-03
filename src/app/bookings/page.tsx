@@ -4,7 +4,7 @@ import { openChatAction } from '@/features/chat/actions';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { messageForCode } from '@/features/cancel/messages';
 import { listConfirmedBookings, listPendingRefunds, listWaitingRequests, type MyBooking } from '@/features/booking/my-bookings';
 
@@ -25,7 +25,7 @@ function List({ items, cancellable = false, waiting = false }: { items: MyBookin
       {items.map((b) => (
         <Card as="li" key={b.id}>
           <div className="flex items-start justify-between gap-3">
-            <p className="font-bold">{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
+            <p className="font-bold">{lagosDateLabel(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
             <Chip tone={statusTone(b.status)}>{statusLabel(b.status)}</Chip>
           </div>
           <p className="mt-1 break-words text-sm">{b.pickupName} → {b.dropoffName}</p>
@@ -78,24 +78,28 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           <EmptyState title="No bookings yet" action={<Button href="/search">Find a ride</Button>}>Book a ride and it will show up here.</EmptyState>
         </div>
       )}
-      <h2 className="mt-5 text-lg font-bold">Upcoming</h2>
-      <List items={upcoming} cancellable />
-      <h2 className="mt-6 text-lg font-bold">Past</h2>
-      <List items={past} />
+      {!isEmpty && (
+        <>
+          <h2 className="mt-5 text-lg font-bold">Upcoming</h2>
+          {upcoming.length === 0 ? <p className="mt-2 text-sm text-muted">Nothing coming up.</p> : <List items={upcoming} cancellable />}
+          <h2 className="mt-6 text-lg font-bold">Past</h2>
+          {past.length === 0 ? <p className="mt-2 text-sm text-muted">No past trips yet.</p> : <List items={past} />}
+        </>
+      )}
       {(refunds.bookings.length > 0 || refunds.payments.length > 0) && (
         <section aria-labelledby="refunds-heading">
           <h2 id="refunds-heading" className="mt-6 text-lg font-bold">Refunds pending</h2>
           <ul className="mt-2 space-y-3">
             {refunds.bookings.map((b) => (
               <Card as="li" key={b.id}>
-                <p className="font-bold">{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
+                <p className="font-bold">{lagosDateLabel(b.pickupAt)} {lagosTime(b.pickupAt)}</p>
                 <p>{b.pickupName} → {b.dropoffName}</p>
                 <p className="text-sm text-muted">{formatNaira(b.priceKobo)} will be refunded</p>
               </Card>
             ))}
             {refunds.payments.map((p) => (
               <Card as="li" key={p.paymentId}>
-                <p className="font-bold">{p.paidAt ? `${lagosDate(p.paidAt)} ${lagosTime(p.paidAt)}` : 'Payment'}</p>
+                <p className="font-bold">{p.paidAt ? `${lagosDateLabel(p.paidAt)} ${lagosTime(p.paidAt)}` : 'Payment'}</p>
                 <p className="text-sm text-muted">Payment that did not match a booking: {formatNaira(p.amountKobo)} will be refunded</p>
               </Card>
             ))}

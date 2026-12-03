@@ -142,7 +142,7 @@ export function RunClient({
   const statusChip = (st: string): { tone: ChipTone; label: string } =>
     st === 'boarded' ? { tone: 'brand', label: 'On board' }
       : st === 'confirmed' ? { tone: 'accent', label: 'Waiting' }
-      : st === 'no_show' ? { tone: 'danger', label: 'No-show' }
+      : st === 'no_show' ? { tone: 'accent', label: 'No-show' }
       : { tone: 'muted', label: 'Dropped off' };
   const small = 'rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-brand disabled:opacity-50';
 

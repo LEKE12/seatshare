@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { getPolicySettings } from '@/features/policy/settings';
 import { passengerRefundKobo, passengerTier } from '@/features/cancel/rules';
@@ -62,7 +62,7 @@ export default async function CancelBookingPage({
         <>
           <Card>
             <p className="text-muted">
-              {all === '1' ? `${rows.length} rides, starting ${lagosDate(when)} ${lagosTime(when)}.` : `${lagosDate(when)} ${lagosTime(when)}.`}
+              {all === '1' ? `${rows.length} rides, starting ${lagosDateLabel(when)} ${lagosTime(when)}.` : `${lagosDateLabel(when)} ${lagosTime(when)}.`}
             </p>
             <p className="mt-2 text-lg font-bold">You will get {formatNaira(total)} back.</p>
             <p className="mt-2 text-sm text-muted">

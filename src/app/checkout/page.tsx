@@ -2,7 +2,7 @@ import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
-import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { lagosDateLabel, lagosTime } from '@/lib/time/lagos';
 import { parsePeriod, quoteBooking } from '@/features/booking/quote';
 import { messageForCode } from '@/features/booking/messages';
 import { startBookingAction } from '@/features/booking/actions';
@@ -30,7 +30,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           <ul className="space-y-2 rounded-2xl border border-line bg-white p-4 text-sm">
             {result.quote.lines.map((l) => (
               <li key={l.instanceId} className="flex justify-between gap-3">
-                <span>{lagosDate(l.pickupAt)} {lagosTime(l.pickupAt)}</span>
+                <span>{lagosDateLabel(l.pickupAt)} {lagosTime(l.pickupAt)}</span>
                 <span className="text-right">{formatNaira(l.seatPriceKobo)} + {formatNaira(l.bookingFeeKobo)} fee</span>
               </li>
             ))}
@@ -42,7 +42,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
               <ul>
                 {result.quote.skipped.map((s) => (
                   <li key={s.departureAt.toISOString()}>
-                    {lagosDate(s.departureAt)} {lagosTime(s.departureAt)} · {s.reason === 'full' ? 'No seats left' : 'You already have a seat'}
+                    {lagosDateLabel(s.departureAt)} {lagosTime(s.departureAt)} · {s.reason === 'full' ? 'No seats left' : 'You already have a seat'}
                   </li>
                 ))}
               </ul>
