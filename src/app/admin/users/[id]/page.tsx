@@ -31,7 +31,7 @@ export default async function AdminUserPage({
     <main className="mx-auto w-full max-w-3xl space-y-4 p-4">
       <PageHeader title={[u.first_name, u.last_name].filter(Boolean).join(' ') || 'Unnamed'} back={{ href: '/admin/users', label: 'All users' }}>
         <span className="flex flex-wrap items-center gap-2">
-          <Chip tone={u.status === 'active' ? 'brand' : 'danger'}>Status: {u.status}</Chip>
+          <Chip tone={u.status === 'active' ? 'brand' : 'accent'}>Status: {u.status}</Chip>
           <span>{reputationLabel({ avg: stats?.rating_avg == null ? null : Number(stats.rating_avg), trips: stats?.trips_count ?? 0 })}</span>
         </span>
       </PageHeader>

@@ -11,7 +11,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   let query = createAdminSupabase().from('profiles').select('id, first_name, last_name, status').order('created_at', { ascending: false }).limit(50);
   if (q) query = query.or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%`);
   const { data } = await query;
-  const tone = (st: string) => (st === 'active' ? 'brand' : 'danger') as 'brand' | 'danger';
+  const tone = (st: string) => (st === 'active' ? 'brand' : 'accent') as 'brand' | 'accent';
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 p-4">
       <PageHeader title="Users" />

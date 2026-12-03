@@ -19,7 +19,7 @@ export default async function ChatFlagsPage() {
           {rows.map((r) => (
             <Card as="li" key={r.userId} className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words font-semibold">{r.name}</span>
-              <Chip tone="danger">{r.count} flagged</Chip>
+              <Chip tone="accent">{r.count} flagged</Chip>
               <span className="w-full text-sm text-muted">
                 {lagosDate(r.lastAt)} {lagosTime(r.lastAt)}
               </span>

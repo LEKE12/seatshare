@@ -62,7 +62,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         </Card>
         <Card>
           <p className="text-xs text-muted">Pending / failed payouts</p>
-          <p className={stat}>{payouts.length}</p>
+          <p className={stat}>{payouts.length >= 100 ? '100+' : payouts.length}</p>
         </Card>
       </section>
 
@@ -71,16 +71,33 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         {balanced
           ? <p role="status" className="mt-1 font-semibold text-brand">Balanced ✓ ({formatNaira(totalDebit)} debits = {formatNaira(totalCredit)} credits)</p>
           : <p role="alert" className="mt-1 font-semibold text-danger">Mismatch: debits {formatNaira(totalDebit)} vs credits {formatNaira(totalCredit)} (difference {formatNaira(totalDebit - totalCredit)})</p>}
-        <Card className="mt-2 overflow-x-auto !p-0">
-          <table className="w-full text-xs md:text-sm">
-            <thead><tr className="text-left text-muted"><th className="p-2 font-medium md:p-3">Account</th><th className="p-2 text-right font-medium md:p-3">Debits</th><th className="p-2 text-right font-medium md:p-3">Credits</th><th className="p-2 text-right font-medium md:p-3">Balance</th></tr></thead>
+        <div className="mt-2 space-y-2 md:hidden">
+          {ACCOUNTS.map((a) => {
+            const d = debit.get(a) ?? 0;
+            const c = credit.get(a) ?? 0;
+            const balance = a === 'paystack_cash' ? d - c : c - d;
+            return (
+              <Card key={a} className="text-sm">
+                <p className="break-words font-semibold">{a}</p>
+                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt className="text-muted">Debits</dt><dd className="text-right">{formatNaira(d)}</dd>
+                  <dt className="text-muted">Credits</dt><dd className="text-right">{formatNaira(c)}</dd>
+                  <dt className="text-muted">Balance</dt><dd className="text-right font-semibold">{formatNaira(balance)}</dd>
+                </dl>
+              </Card>
+            );
+          })}
+        </div>
+        <Card className="mt-2 hidden !p-0 md:block">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-muted"><th className="p-3 font-medium">Account</th><th className="p-3 text-right font-medium">Debits</th><th className="p-3 text-right font-medium">Credits</th><th className="p-3 text-right font-medium">Balance</th></tr></thead>
             <tbody>
               {ACCOUNTS.map((a) => {
                 const d = debit.get(a) ?? 0;
                 const c = credit.get(a) ?? 0;
                 // paystack_cash grows by debit; every other account is a liability that grows by credit.
                 const balance = a === 'paystack_cash' ? d - c : c - d;
-                return <tr key={a} className="border-t border-line"><td className="p-2 [overflow-wrap:anywhere] md:p-3">{a}</td><td className="p-2 text-right md:p-3">{formatNaira(d)}</td><td className="p-2 text-right md:p-3">{formatNaira(c)}</td><td className="p-2 text-right font-semibold md:p-3">{formatNaira(balance)}</td></tr>;
+                return <tr key={a} className="border-t border-line"><td className="p-3">{a}</td><td className="p-3 text-right">{formatNaira(d)}</td><td className="p-3 text-right">{formatNaira(c)}</td><td className="p-3 text-right font-semibold">{formatNaira(balance)}</td></tr>;
               })}
             </tbody>
           </table>
@@ -94,7 +111,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
             {payouts.map((p) => (
               <Card as="li" key={p.id} className="flex items-center justify-between gap-2 text-sm">
                 <span className="min-w-0">
-                  <span className="mr-2"><Chip tone={p.status === 'failed' ? 'danger' : 'accent'}>{p.status}</Chip></span>
+                  <span className="mr-2"><Chip tone={p.status === 'failed' ? 'muted' : 'accent'}>{p.status}</Chip></span>
                   {displayName(profiles.find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {when(p.created_at)}{p.status === 'pending' && ` · pending for ${age(p.created_at)}`}
                   {p.failure_reason && <span className="block text-danger">{p.failure_reason}</span>}
                 </span>

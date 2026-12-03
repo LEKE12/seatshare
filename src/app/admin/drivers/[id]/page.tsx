@@ -33,7 +33,7 @@ export default async function ReviewPage({
   const reviewable = view.status === 'submitted';
 
   return (
-    <main className="mx-auto w-full max-w-xl space-y-4 p-4">
+    <main className="mx-auto w-full max-w-3xl space-y-4 p-4">
       <PageHeader title={view.fullName} back={{ href: '/admin/drivers', label: 'Back to queue' }} />
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       {!reviewable && <p className="text-sm">This application is <Chip tone="muted">{view.status}</Chip>.</p>}
