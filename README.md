@@ -17,6 +17,24 @@ pnpm db:env       # writes .env.local and .env.test from the running stack
 pnpm dev          # http://localhost:3000
 ```
 
+### Demo data (to play around)
+
+```bash
+pnpm db:reset && pnpm demo:seed
+```
+
+This creates ready accounts (log in with code `123456`) and some Lagos trips:
+
+| Phone | Who |
+| --- | --- |
+| `08000000001` | Bisi Lawal, driver: a trip leaving in about 20 minutes, plus weekdays 06:45 Ikeja → Marina |
+| `08000000002` | Chidi Eze, driver: weekdays 07:15 Lekki → Victoria Island (approves each request), tomorrow 17:30 Marina → Festac |
+| `08000000003` | Ada Okafor, passenger, with one emergency contact |
+| `08000000004` | Tola Admin, staff |
+| `08000000005`, `08000000006` | spare: sign up as new users |
+
+Use a normal window for one person and a private/incognito window for another. Run it again any time to start over (it wipes the local database).
+
 Studio, analytics, edge runtime, imgproxy, vector and the pooler are disabled in `supabase/config.jsonc`.
 Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accept OTP `123456` (no SMS is sent).
 
