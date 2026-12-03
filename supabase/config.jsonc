@@ -353,6 +353,22 @@
     //   }
     // },
 
+    // Send SMS hook: Supabase makes the login code and POSTs it to our route, which sends it through Termii
+    // (NOTIFIER=live) or writes it to fake_outbox (NOTIFIER=fake). Requests are signed (Standard Webhooks) with
+    // SUPABASE_SMS_HOOK_SECRET ("v1,whsec_<base64>"), the same value the app reads.
+    // DISABLED LOCALLY on purpose: with it off, local login keeps using the test_otp numbers above, the dummy Twilio
+    // provider and Inbucket, which the phase 1 e2e relies on. To try it locally, set the secret in your shell and in
+    // .env.local, set "enabled": true, run `pnpm dev`, then `supabase stop && supabase start`.
+    // Production: Dashboard > Authentication > Hooks > Send SMS (HTTPS) -> https://<app>/api/auth/sms-hook, and set the
+    // phone OTP expiry to 600 s to match the "expires in 10 minutes" text.
+    "hook": {
+      "send_sms": {
+        "enabled": false,
+        "uri": "http://host.docker.internal:3000/api/auth/sms-hook",
+        "secrets": "env(SUPABASE_SMS_HOOK_SECRET)"
+      }
+    },
+
     // Multi-factor-authentication is available to Supabase Pro plan.
     "mfa": {
       // Control how many MFA factors can be enrolled at once per user.

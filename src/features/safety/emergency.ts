@@ -111,8 +111,7 @@ export async function raiseEmergency(
     : { data: [] };
   for (const c of contacts ?? []) {
     try {
-      await notifier.sms(c.phone, text);
-      contactsAlerted += 1;
+      if ((await notifier.sms(c.phone, text)) !== false) contactsAlerted += 1;
     } catch (e) {
       console.error("emergency contact sms failed:", e);
     }

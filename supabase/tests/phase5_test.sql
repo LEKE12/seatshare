@@ -1,5 +1,5 @@
 begin;
-select plan(26);
+select plan(33);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -152,6 +152,41 @@ select is(
        to_regprocedure('public.bounced_payout_drivers(timestamptz)'),
        to_regprocedure('public.due_payouts(timestamptz)'))),
   5, 'the payout bounce functions are security definer with search_path = ''''');
+
+-- ---------- task 5: push subscriptions ----------
+select ok(not has_table_privilege('authenticated', 'public.push_subscriptions', 'insert')
+  and not has_table_privilege('authenticated', 'public.push_subscriptions', 'update')
+  and not has_table_privilege('authenticated', 'public.push_subscriptions', 'delete')
+  and not has_table_privilege('anon', 'public.push_subscriptions', 'insert')
+  and (select relrowsecurity from pg_class where oid = 'public.push_subscriptions'::regclass),
+  'push_subscriptions: RLS on, no client writes');
+select ok(not has_function_privilege('anon', 'public.anonymise_user(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.anonymise_user(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.anonymise_user(uuid, timestamptz)', 'execute'),
+  'anonymise_user (redefined for push) is service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid = to_regprocedure('public.anonymise_user(uuid, timestamptz)')),
+  1, 'anonymise_user is security definer with search_path = ''''');
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000005c1', '2348000005101', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000005c2', '2348000005102', 'authenticated', 'authenticated');
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  ('00000000-0000-0000-0000-0000000005c1', 'https://fcm.googleapis.com/fcm/send/pgtap-1', 'k', 'a'),
+  ('00000000-0000-0000-0000-0000000005c2', 'https://fcm.googleapis.com/fcm/send/pgtap-2', 'k', 'a');
+select throws_ok($$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  ('00000000-0000-0000-0000-0000000005c2', 'https://fcm.googleapis.com/fcm/send/pgtap-1', 'k', 'a') $$,
+  '23505', null, 'an endpoint is stored once');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000005c1","role":"authenticated"}';
+select is((select array_agg(endpoint) from public.push_subscriptions),
+  array['https://fcm.googleapis.com/fcm/send/pgtap-1'], 'a user sees only their own push subscriptions');
+reset role;
+select lives_ok($$ select public.anonymise_user('00000000-0000-0000-0000-0000000005c1', '2027-03-01 09:00+00') $$,
+  'anonymise_user runs for a user with a push subscription');
+select is((select count(*)::int from public.push_subscriptions where user_id = '00000000-0000-0000-0000-0000000005c1'),
+  0, 'anonymising a user deletes their push subscriptions');
 
 select * from finish();
 rollback;

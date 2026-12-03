@@ -9,18 +9,34 @@ const schema = z.object({
   BANK_RESOLVER: z.enum(['fake', 'paystack']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake']).default('fake'),
   PAYMENT_PROVIDER: z.enum(['fake', 'paystack']).default('fake'),
-  NOTIFIER: z.enum(['fake']).default('fake'),
-  MAILER: z.enum(['fake']).default('fake'),
+  NOTIFIER: z.enum(['fake', 'live']).default('fake'),
+  MAILER: z.enum(['fake', 'resend']).default('fake'),
   PAYMENT_SECRET_KEY: z.string().min(16),
   PAYSTACK_SECRET_KEY: z.string().optional(),
   APP_URL: z.string().url().default('http://localhost:3000'),
   APP_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CRON_SECRET: z.string().min(32).optional(),
+  TERMII_API_KEY: z.string().min(1).optional(),
+  TERMII_SENDER_ID: z.string().min(1).optional(),
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+  VAPID_SUBJECT: z.string().startsWith('mailto:').optional(),
+  // Supabase "Send SMS" auth hook secret, Standard Webhooks format (the format the Supabase CLI enforces).
+  SUPABASE_SMS_HOOK_SECRET: z.string().regex(/^v1,whsec_[A-Za-z0-9+/=]{32,88}$/).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).optional(),
 }).superRefine((e, ctx) => {
   // A real provider's secret is required only when its enum selects it.
   if ((e.PAYMENT_PROVIDER === 'paystack' || e.BANK_RESOLVER === 'paystack') && !e.PAYSTACK_SECRET_KEY?.startsWith('sk_')) {
     ctx.addIssue({ code: 'custom', path: ['PAYSTACK_SECRET_KEY'], message: 'PAYSTACK_SECRET_KEY (sk_...) is required when Paystack is selected' });
   }
+  const need = (keys: readonly (keyof typeof e)[], when: string) => {
+    for (const k of keys) if (!e[k]) ctx.addIssue({ code: 'custom', path: [k], message: `${k} is required when ${when}` });
+  };
+  if (e.NOTIFIER === 'live') {
+    need(['TERMII_API_KEY', 'TERMII_SENDER_ID', 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'SUPABASE_SMS_HOOK_SECRET'], 'NOTIFIER=live');
+  }
+  if (e.MAILER === 'resend') need(['RESEND_API_KEY', 'MAIL_FROM'], 'MAILER=resend');
 });
 
 export type Env = z.infer<typeof schema>;
@@ -63,6 +79,14 @@ export const env: Env = parseEnv({
   APP_URL: process.env.APP_URL,
   APP_ENV: process.env.APP_ENV,
   CRON_SECRET: process.env.CRON_SECRET,
+  TERMII_API_KEY: process.env.TERMII_API_KEY,
+  TERMII_SENDER_ID: process.env.TERMII_SENDER_ID,
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+  SUPABASE_SMS_HOOK_SECRET: process.env.SUPABASE_SMS_HOOK_SECRET,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  MAIL_FROM: process.env.MAIL_FROM,
 });
 
 /** The key payment webhooks are signed with: Paystack signs with the secret key; the fake provider uses PAYMENT_SECRET_KEY. */
