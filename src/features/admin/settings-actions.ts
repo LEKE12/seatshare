@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { SETTINGS_FIELDS, type SettingsTable } from './settings-fields';
@@ -14,5 +15,6 @@ export async function saveSettingsAction(_prev: SettingsFormState, formData: For
   const raw: Record<string, string> = {};
   for (const f of SETTINGS_FIELDS[table as SettingsTable]) raw[f.key] = String(formData.get(f.key) ?? '');
   const res = await saveSettings(createAdminSupabase(), userId, table, raw, new Date());
+  if (res.ok) revalidatePath('/admin/settings');
   return res.ok ? { ok: true, message: 'Saved.' } : { ok: false, message: res.error };
 }

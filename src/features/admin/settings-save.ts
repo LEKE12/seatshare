@@ -16,8 +16,9 @@ function fieldSchema(f: SettingField) {
         return kobo;
       })
     : z.string().trim().regex(/^\d{1,9}$/, `${f.label} must be a whole number of zero or more.`).transform(Number);
-  return base.refine((v) => v >= (f.min ?? 0), `${f.label} must be at least ${f.min ?? 0}.`)
-    .refine((v) => f.max === undefined || v <= f.max, `${f.label} must be at most ${f.max}.`);
+  const maxText = f.kind === 'naira' && f.max !== undefined ? `₦${f.max / 100}` : String(f.max);
+  return base.refine((v) => v >= (f.min ?? 0), `${f.label} must be at least ${f.kind === 'naira' ? `₦${(f.min ?? 0) / 100}` : (f.min ?? 0)}.`)
+    .refine((v) => f.max === undefined || v <= f.max, `${f.label} must be at most ${maxText}.`);
 }
 
 /** Validates the submitted form text for one settings table, returning column -> integer. */
@@ -25,8 +26,6 @@ export function parseSettings(table: SettingsTable, raw: Record<string, string>)
   const fields = SETTINGS_FIELDS[table];
   const schema = z.object(Object.fromEntries(fields.map((f) => [f.key, fieldSchema(f)]))).strict()
     .refine((v) => table !== 'pricing' || (v.band_max_pct as number) >= (v.band_min_pct as number), { message: BAND_RULE });
-  const unknown = Object.keys(raw).filter((k) => !fields.some((f) => f.key === k));
-  if (unknown.length) return { ok: false, error: 'Check the values: Unknown setting.' };
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: `Check the values: ${parsed.error.issues[0]?.message ?? 'Invalid value.'}` };
   return { ok: true, values: parsed.data as Record<string, number> };

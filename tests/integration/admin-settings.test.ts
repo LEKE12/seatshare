@@ -39,9 +39,9 @@ beforeAll(async () => {
   originalPolicy = pol as Record<string, unknown>;
 });
 afterAll(async () => {
-  await db.from("pricing_settings").update(original as never).eq("id", 1);
-  await db.from("policy_settings").update(originalPolicy as never).eq("id", 1);
-  await db.from("admin_audit_log").delete().in("admin_id", users);
+  await db.from("pricing_settings").update(original as never).eq("id", 1).throwOnError();
+  await db.from("policy_settings").update(originalPolicy as never).eq("id", 1).throwOnError();
+  await db.from("admin_audit_log").delete().in("admin_id", users).throwOnError();
   for (const id of users) await db.auth.admin.deleteUser(id);
 });
 
@@ -96,7 +96,7 @@ describe("admin settings", () => {
     expect(data?.booking_fee_kobo).toBe(before);
   });
 
-  it("the database check translates to a plain reason", async () => {
+  it("the database check constraint is the final guard", async () => {
     const admin = await makeUser(true);
     const res = await saveSettings(db, admin, "policy", await form("policy", { passenger_half_refund_pct: "100" }), NOW);
     expect(res.ok).toBe(true);

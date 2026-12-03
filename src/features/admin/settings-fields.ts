@@ -1,10 +1,11 @@
 // Which settings staff can edit, how they read in plain English, and how they are validated.
 export type SettingsTable = 'pricing' | 'policy';
 export type FieldKind = 'naira' | 'number';
-export type SettingField = { key: string; label: string; kind: FieldKind; unit?: string; min?: number; max?: number };
+export type SettingField = { key: string; label: string; kind: FieldKind; min?: number; max?: number };
 
-const n = (key: string, label: string, unit?: string, min = 0, max?: number): SettingField => ({ key, label, kind: 'number', unit, min, max });
-const naira = (key: string, label: string, min = 0): SettingField => ({ key, label, kind: 'naira', min });
+const n = (key: string, label: string, _unit?: string, min = 0, max?: number): SettingField => ({ key, label, kind: 'number', min, max });
+// Kobo columns are int (max about 21.4M naira); bigint columns get the same cap for simplicity.
+const naira = (key: string, label: string, min = 0): SettingField => ({ key, label, kind: 'naira', min, max: 2_000_000_000 });
 
 export const SETTINGS_FIELDS: Record<SettingsTable, SettingField[]> = {
   pricing: [

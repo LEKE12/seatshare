@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Button, Card, fieldClass, labelClass } from '@/components/ui';
 import { saveSettingsAction } from '@/features/admin/settings-actions';
 import type { SettingField, SettingsTable } from '@/features/admin/settings-fields';
@@ -9,6 +9,8 @@ export type FieldValue = SettingField & { value: string };
 
 export function SettingsForm({ table, title, fields }: { table: SettingsTable; title: string; fields: FieldValue[] }) {
   const [state, action, pending] = useActionState(saveSettingsAction, null);
+  // Controlled inputs: React resets uncontrolled fields after a form action, which would drop typed values.
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
   return (
     <Card>
       <h2 className="mb-3 font-semibold">{title}</h2>
@@ -18,7 +20,8 @@ export function SettingsForm({ table, title, fields }: { table: SettingsTable; t
           <div key={f.key}>
             <label htmlFor={`${table}-${f.key}`} className={labelClass}>{f.label}</label>
             <input
-              id={`${table}-${f.key}`} name={f.key} defaultValue={f.value} required
+              id={`${table}-${f.key}`} name={f.key} value={values[f.key] ?? ''} required
+              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               inputMode={f.kind === 'naira' ? 'decimal' : 'numeric'} className={fieldClass}
             />
           </div>

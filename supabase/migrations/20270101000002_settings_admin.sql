@@ -44,8 +44,11 @@ begin
   execute format('select to_jsonb(t) from public.%I t where id = 1', v_table) into v_new;
 
   for v_key in select jsonb_object_keys(p_values) loop
-    v_changes := v_changes || jsonb_build_object(v_key, jsonb_build_object('old', v_old -> v_key, 'new', v_new -> v_key));
+    if v_old -> v_key is distinct from v_new -> v_key then
+      v_changes := v_changes || jsonb_build_object(v_key, jsonb_build_object('old', v_old -> v_key, 'new', v_new -> v_key));
+    end if;
   end loop;
+  if v_changes = '{}'::jsonb then return; end if;
   insert into public.admin_audit_log (admin_id, action, target_id, details, created_at)
     values (p_admin, 'settings_update', p_admin, jsonb_build_object('table', p_table, 'changes', v_changes), p_now);
 end $$;
