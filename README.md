@@ -59,6 +59,7 @@ Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accep
 | `pnpm admin:grant <phone>` | Make an existing user an admin (e.g. `pnpm admin:grant 08000000003`); prints the target Supabase URL |
 | `pnpm user:delete <phone…>` | Delete users: their stored files, then the auth user (rows cascade); prints the target Supabase URL |
 | `pnpm trips:generate` | Create upcoming trip instances (next 14 days) for repeating trips; safe to re-run |
+| `pnpm check:env` | Validate the environment variables and the production guard; prints `OK` or the problems |
 | `pnpm jobs:run` | Run the trip-day jobs once at the current time: expire requests, reminders, driver no-shows, auto-end, unconfirmed rides, release of earnings, refunds and payouts. Safe to re-run; each release, refund and payout is posted once |
 | `pnpm test:e2e` | Playwright (uses preinstalled Chromium at `/opt/pw-browsers/chromium` if present) |
 | `pnpm db:reset` | Re-apply migrations and seed |
@@ -77,6 +78,10 @@ Payments use a fake checkout in development (`PAYMENT_PROVIDER=fake`): after "Pa
 - **Settlement:** earnings are released 2 hours after the trip ends and paid out once they reach `payout_min_kobo` (₦1,000). Run `pnpm jobs:run` after that time (or call `runJobs` with a later `now`, as `tests/e2e/phase3.spec.ts` does), then look at `/drive/earnings`. A driver needs a verified bank account on their approved application to be paid.
 
 Environment variables are listed in `.env.example`. Never commit `.env.local` or `.env.test`.
+
+## Going live
+
+Follow [docs/deploy.md](docs/deploy.md): accounts and keys, Vercel, webhooks, cron and a smoke-test checklist. Run `pnpm check:env` to validate your environment (it reads `.env.local` and the process environment, prints `OK` or lists the problems, and applies the production guard when `APP_ENV=production`).
 
 ## Data retention
 

@@ -19,6 +19,7 @@
     "admin:grant": "tsx scripts/grant-admin.ts",
     "user:delete": "tsx scripts/delete-user.ts",
     "trips:generate": "tsx scripts/generate-instances.ts",
+    "check:env": "tsx --conditions react-server scripts/check-env.ts",
     "jobs:run": "tsx --conditions react-server scripts/run-jobs.ts",
     "demo:seed": "tsx --conditions react-server scripts/demo-seed.ts"
   },
