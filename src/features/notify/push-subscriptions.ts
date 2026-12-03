@@ -1,12 +1,33 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { SUBSCRIBE_FAILED, SUBSCRIBE_SIGNED_OUT } from './push-messages';
+
+const MAX_ENDPOINT = 1024;
+const INTERNAL_SUFFIXES = ['.local', '.internal', '.localhost'];
+
 /**
- * Hosts of the browser push services (Chrome/Edge/Samsung/Opera on FCM, Firefox on Mozilla autopush, Safari on Apple,
- * legacy Edge on WNS). The server POSTs to whatever endpoint is stored, so only these are accepted: anything else would
- * let a signed-in user make our server call an arbitrary URL.
+ * Push services change hosts (Chrome also uses jmt17.google.com), so endpoints are checked by shape, not by a host list.
+ * The server only POSTs an encrypted payload there and never shows the reply, so the aim is just to keep it off
+ * internal addresses: https on the default port, a public-looking DNS name (no IP literal, no single label, no
+ * localhost/.local/.internal/.localhost), no credentials. The URL parser has already normalised the host (for example
+ * 'https://2130706433/' becomes 127.0.0.1), so the IP checks see the canonical form.
  */
-const PUSH_HOST_SUFFIXES = ['.googleapis.com', '.mozilla.com', '.push.apple.com', '.notify.windows.com'];
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (endpoint.length > MAX_ENDPOINT) return false;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return false;
+  if (url.port && url.port !== '443') return false;
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
+  if (host === 'localhost' || INTERNAL_SUFFIXES.some((s) => host.endsWith(s))) return false;
+  return host.includes('.');
+}
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
@@ -18,17 +39,9 @@ function parse(body: unknown): { endpoint: string; p256dh: string; auth: string 
   const { endpoint } = b;
   const p256dh = b.keys?.p256dh;
   const auth = b.keys?.auth;
-  if (typeof endpoint !== 'string' || endpoint.length > 2048) return null;
+  if (typeof endpoint !== 'string' || !isAllowedPushEndpoint(endpoint)) return null;
   if (typeof p256dh !== 'string' || p256dh.length > 200 || !B64URL.test(p256dh)) return null;
   if (typeof auth !== 'string' || auth.length > 100 || !B64URL.test(auth)) return null;
-  let url: URL;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  if (!PUSH_HOST_SUFFIXES.some((s) => `.${url.hostname}`.endsWith(s))) return null;
   return { endpoint, p256dh, auth };
 }
 
@@ -37,15 +50,15 @@ function parse(body: unknown): { endpoint: string; p256dh: string; auth: string 
  * again updates the row, and a browser now signed in as someone else moves the subscription to them.
  */
 export async function savePushSubscription(db: SupabaseClient, userId: string | null, body: unknown): Promise<SubscribeResult> {
-  if (!userId) return { status: 401, body: { error: 'Sign in first' } };
+  if (!userId) return { status: 401, body: { error: SUBSCRIBE_SIGNED_OUT } };
   const sub = parse(body);
-  if (!sub) return { status: 400, body: { error: 'Invalid subscription' } };
+  if (!sub) return { status: 400, body: { error: SUBSCRIBE_FAILED } };
   const { error } = await db
     .from('push_subscriptions')
     .upsert({ user_id: userId, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth }, { onConflict: 'endpoint' });
   if (error) {
     console.error('push subscription save failed:', error.message);
-    return { status: 500, body: { error: 'Could not save' } };
+    return { status: 500, body: { error: SUBSCRIBE_FAILED } };
   }
   return { status: 200, body: { ok: true } };
 }

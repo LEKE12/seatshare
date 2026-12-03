@@ -157,14 +157,41 @@ describe('POST /api/push/subscribe (savePushSubscription)', () => {
     expect(data).toEqual([{ user_id: b.id }]);
   });
 
-  it('rejects signed-out callers, malformed bodies and endpoints that are not a known push service', async () => {
+  it('accepts the real push services, Chrome jmt17.google.com included', async () => {
     const u = await makeUser();
-    expect((await savePushSubscription(db, null, subscription())).status).toBe(401);
-    expect((await savePushSubscription(db, u.id, { endpoint: 'https://fcm.googleapis.com/x' })).status).toBe(400);
+    for (const host of ['fcm.googleapis.com', 'jmt17.google.com', 'updates.push.services.mozilla.com', 'web.push.apple.com', 'wns2-par02p.notify.windows.com']) {
+      const r = await savePushSubscription(db, u.id, subscription(`https://${host}/send/${randomUUID()}`));
+      expect([host, r]).toEqual([host, { status: 200, body: { ok: true } }]);
+    }
+    expect((await savePushSubscription(db, u.id, subscription(`https://fcm.googleapis.com:443/x/${randomUUID()}`))).status).toBe(200);
+    const { data } = await db.from('push_subscriptions').select('id').eq('user_id', u.id);
+    expect(data).toHaveLength(6);
+  });
+
+  it('rejects signed-out callers, malformed bodies and endpoints that could reach internal hosts, with a message the card shows', async () => {
+    const u = await makeUser();
+    expect(await savePushSubscription(db, null, subscription())).toEqual({ status: 401, body: { error: 'Sign in again to turn on alerts.' } });
+    expect(await savePushSubscription(db, u.id, { endpoint: 'https://fcm.googleapis.com/x' })).toEqual({
+      status: 400, body: { error: "Couldn't turn on alerts. Try again." },
+    });
     expect((await savePushSubscription(db, u.id, 'nope')).status).toBe(400);
-    expect((await savePushSubscription(db, u.id, subscription('http://fcm.googleapis.com/fcm/send/x'))).status).toBe(400);
-    expect((await savePushSubscription(db, u.id, subscription('https://169.254.169.254/latest'))).status).toBe(400);
-    expect((await savePushSubscription(db, u.id, subscription('https://evil.example.com/googleapis.com'))).status).toBe(400);
+    for (const endpoint of [
+      'http://fcm.googleapis.com/fcm/send/x',
+      'https://127.0.0.1/x',
+      'https://[::1]/x',
+      'https://10.0.0.5/x',
+      'https://localhost/x',
+      'https://metadata.internal/x',
+      'https://printer.local/x',
+      'https://app.localhost/x',
+      'https://intranet/x',
+      'https://user:pass@fcm.googleapis.com/x',
+      'https://fcm.googleapis.com:8080/x',
+      'https://2130706433/x',
+      `https://fcm.googleapis.com/${'a'.repeat(1024)}`,
+    ]) {
+      expect([endpoint.slice(0, 40), (await savePushSubscription(db, u.id, subscription(endpoint))).status]).toEqual([endpoint.slice(0, 40), 400]);
+    }
     const { data } = await db.from('push_subscriptions').select('id').eq('user_id', u.id);
     expect(data).toEqual([]);
   });

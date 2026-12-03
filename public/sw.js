@@ -35,8 +35,13 @@ self.addEventListener('notificationclick', (event) => {
       }
       for (const client of open) {
         if (new URL(client.url).origin === self.location.origin && 'navigate' in client) {
-          const moved = await client.navigate(target);
-          return (moved || client).focus();
+          try {
+            const moved = await client.navigate(target);
+            return await (moved || client).focus();
+          } catch {
+            // navigate() rejects for a tab this worker does not control: open a new window instead.
+            break;
+          }
         }
       }
       return self.clients.openWindow(target);
