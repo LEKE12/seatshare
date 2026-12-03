@@ -57,6 +57,38 @@ describe('PremblyIdentityProvider.verifyNinWithSelfie', () => {
     }
   });
 
+  it('gives provider_error for a bare/non-JSON 4xx or an unknown detail, not_found only on a positive signal', async () => {
+    handler = () => new Response('', { status: 404 });
+    expect(await nin()).toEqual({ ok: false, reason: 'provider_error' });
+    handler = () => new Response('<html>bad</html>', { status: 400 });
+    expect(await nin()).toEqual({ ok: false, reason: 'provider_error' });
+    handler = () => json({ status: false, detail: 'Something odd happened' }, 400);
+    expect(await nin()).toEqual({ ok: false, reason: 'provider_error' });
+    handler = () => json({ detail: 'validation error' }, 400);
+    expect(await nin()).toEqual({ ok: false, reason: 'provider_error' });
+    handler = () => json({ status: false, detail: 'No record found' }, 400);
+    expect(await nin()).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('scales a 0-1 confidence fraction, keeps 0-100, rejects out of range', async () => {
+    const withConf = (c: unknown) => ({ ...fx('nin-face-success'), face_data: { status: true, confidence: c } });
+    handler = () => json(withConf(0.92));
+    expect(await nin()).toMatchObject({ ok: true, photoMatchScore: 92 });
+    handler = () => json(withConf('92'));
+    expect(await nin()).toMatchObject({ ok: true, photoMatchScore: 92 });
+    for (const bad of [150, -1, 'high', undefined]) {
+      handler = () => json(withConf(bad));
+      expect(await nin()).toEqual({ ok: false, reason: 'provider_error' });
+    }
+  });
+
+  it('maps a mismatch to selfie_mismatch even as status:false or without nin_data', async () => {
+    handler = () => json({ status: false, detail: 'Face not match' }, 400);
+    expect(await nin()).toEqual({ ok: false, reason: 'selfie_mismatch' });
+    handler = () => json({ status: true, face_data: { status: false, message: 'Face Not Match' } });
+    expect(await nin()).toEqual({ ok: false, reason: 'selfie_mismatch' });
+  });
+
   it('maps a face mismatch to selfie_mismatch', async () => {
     handler = () => json(fx('nin-face-mismatch'));
     expect(await nin()).toEqual({ ok: false, reason: 'selfie_mismatch' });
@@ -118,6 +150,10 @@ describe('PremblyIdentityProvider.verifyDriversLicence', () => {
   it('maps not-found, errors and malformed bodies', async () => {
     handler = () => json(fx('licence-not-found'), 400);
     expect(await lic()).toEqual({ ok: false, reason: 'not_found' });
+    handler = () => new Response('', { status: 404 });
+    expect(await lic()).toEqual({ ok: false, reason: 'provider_error' });
+    handler = () => json({ detail: 'slow down' }, 429);
+    expect(await lic()).toEqual({ ok: false, reason: 'provider_error' });
     handler = () => json({}, 503);
     expect(await lic()).toEqual({ ok: false, reason: 'provider_error' });
     handler = () => { throw new Error('down'); };

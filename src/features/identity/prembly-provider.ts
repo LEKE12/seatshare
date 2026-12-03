@@ -6,6 +6,8 @@ const NIN_PATH = '/identitypass/verification/nin_w_face';
 const LICENCE_PATH = '/identitypass/verification/drivers_license';
 // Replies about the account (funds, credentials, limits), not about the person: never report these as "not found".
 const ACCOUNT_PROBLEM = /insufficient|balance|wallet|unauthori[sz]ed|forbidden|api.?key|app.?id|credential|limit|suspend/i;
+const NOT_FOUND = /not.?found|no record|does not exist|invalid (nin|licen[cs]e|number)/i;
+const FACE_MISMATCH = /face|selfie|mismatch|not match/i;
 
 type Reply = { http: number; body: Record<string, unknown> };
 
@@ -34,9 +36,11 @@ function gender(v: unknown): Gender | null {
   return null;
 }
 
+/** 0-100 score. A value in (0,1] is a fraction (Prembly's own verdict said match) and is scaled; (1,100] passes through. */
 function confidence(v: unknown): number | null {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+  if (!Number.isFinite(n) || n <= 0 || n > 100) return null;
+  return n <= 1 ? n * 100 : n;
 }
 
 export class PremblyIdentityProvider implements IdentityProvider {
@@ -73,24 +77,25 @@ export class PremblyIdentityProvider implements IdentityProvider {
     }
   }
 
-  /** null = a usable success body; otherwise the failure to return. */
-  private failure(r: Reply | null): 'not_found' | 'provider_error' | null {
+  /** null = a usable success body. Only a positive "not found" signal gives not_found; anything unrecognised is provider_error. */
+  private failure(r: Reply | null, opts: { face?: boolean } = {}): 'not_found' | 'selfie_mismatch' | 'provider_error' | null {
     if (!r || r.http >= 500 || r.http === 401 || r.http === 403 || r.http === 429) return 'provider_error';
     if (r.http < 400 && r.body.status !== false) return null;
+    if (r.body.status !== false) return 'provider_error'; // bare, non-JSON or unrecognised 4xx (wrong path, validation error)
     const notice = `${str(r.body.detail) ?? ''} ${str(r.body.message) ?? ''}`;
     if (ACCOUNT_PROBLEM.test(notice)) return 'provider_error';
-    // Prembly answers an unknown NIN or licence with status:false (HTTP 200, 400 or 404).
-    return r.http < 400 || r.http === 400 || r.http === 404 ? 'not_found' : 'provider_error';
+    if (opts.face && FACE_MISMATCH.test(notice)) return 'selfie_mismatch';
+    return NOT_FOUND.test(notice) ? 'not_found' : 'provider_error';
   }
 
   async verifyNinWithSelfie(input: { nin: string; selfie: Uint8Array }): Promise<NinResult> {
     const r = await this.post(NIN_PATH, { number: input.nin, image: Buffer.from(input.selfie).toString('base64') });
-    const bad = this.failure(r);
+    const bad = this.failure(r, { face: true });
     if (bad) return { ok: false, reason: bad };
-    const data = rec(r!.body.nin_data);
     const face = rec(r!.body.face_data);
+    if (face?.status === false) return { ok: false, reason: 'selfie_mismatch' };
+    const data = rec(r!.body.nin_data);
     if (!data || !face) return { ok: false, reason: 'provider_error' };
-    if (face.status === false) return { ok: false, reason: 'selfie_mismatch' };
     const firstName = str(data.firstname);
     const lastName = str(data.surname);
     const dateOfBirth = isoDate(data.birthdate);
@@ -105,7 +110,7 @@ export class PremblyIdentityProvider implements IdentityProvider {
   async verifyDriversLicence(input: { licenceNumber: string; dateOfBirth: string }): Promise<LicenceResult> {
     const r = await this.post(LICENCE_PATH, { number: input.licenceNumber, dob: input.dateOfBirth });
     const bad = this.failure(r);
-    if (bad) return { ok: false, reason: bad };
+    if (bad) return { ok: false, reason: bad === 'selfie_mismatch' ? 'provider_error' : bad };
     const data = rec(r!.body.data);
     if (!data) return { ok: false, reason: 'provider_error' };
     const firstName = str(data.firstName);
