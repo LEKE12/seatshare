@@ -1,5 +1,5 @@
 begin;
-select plan(57);
+select plan(70);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -195,6 +195,41 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a4","r
 select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000d003'), 0, 'a member does not see the group trip of a driver who left');
 select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000d004'), 1, 'the both trip of a driver who left stays public');
 reset role;
+
+-- Task 4: subsidy at booking.
+select ok(not has_function_privilege('anon', 'public.company_subsidy_used(uuid, uuid, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_subsidy_used(uuid, uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public.company_subsidy_used(uuid, uuid, text)', 'execute'), 'company_subsidy_used is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_subsidy_used_at(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_subsidy_used_at(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.company_subsidy_used_at(uuid, uuid, text, timestamptz)', 'execute'), 'company_subsidy_used_at is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_prepaid_available(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_prepaid_available(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.company_prepaid_available(uuid)', 'execute'), 'company_prepaid_available is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_prepaid_available_at(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_prepaid_available_at(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.company_prepaid_available_at(uuid, timestamptz)', 'execute'), 'company_prepaid_available_at is service_role only');
+select ok(not has_function_privilege('anon', 'public.confirm_free_booking(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.confirm_free_booking(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.confirm_free_booking(uuid, timestamptz)', 'execute'), 'confirm_free_booking is service_role only');
+select ok(not has_function_privilege('anon', 'public._subsidy_still_fits(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_still_fits(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_still_fits(uuid, timestamptz)', 'execute'), '_subsidy_still_fits is service_role only');
+select ok(not has_function_privilege('anon', 'public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text)', 'execute'), '_subsidy_max is service_role only');
+select throws_ok($$insert into public.payments (reference, passenger_id, amount_kobo, provider)
+  values ('pg_free_fake', '00000000-0000-0000-0000-0000000004a4', 0, 'fake')$$, '23514', null, 'a 0 payment must use provider none');
+select throws_ok($$insert into public.payments (reference, passenger_id, amount_kobo, provider)
+  values ('pg_paid_none', '00000000-0000-0000-0000-0000000004a4', 100, 'none')$$, '23514', null, 'provider none is only for 0 payments');
+select lives_ok($$insert into public.payments (reference, passenger_id, amount_kobo, provider)
+  values ('pg_free_none', '00000000-0000-0000-0000-0000000004a4', 0, 'none')$$, 'a 0 payment with provider none is allowed');
+select throws_ok($$insert into public.ledger_entries (txn_id, account, credit_kobo) values (gen_random_uuid(), 'company_prepaid', 100)$$,
+  '23514', null, 'company ledger rows need a company');
+select is(public._subsidy_max(row('00000000-0000-0000-0000-0000000004c1', 'percent', null, 50, null, array[1,2,3,4,5], null, now())::public.company_subsidy_rules,
+  65000, 3, 'a', 'b'), 32500::bigint, '_subsidy_max: percent on an allowed day');
+select is(public._subsidy_max(row('00000000-0000-0000-0000-0000000004c1', 'full', null, null, null, array[1,2,3,4,5], null, now())::public.company_subsidy_rules,
+  65000, 6, 'a', 'b'), 0::bigint, '_subsidy_max: nothing on a Saturday outside allowed days');
 
 select * from finish();
 rollback;

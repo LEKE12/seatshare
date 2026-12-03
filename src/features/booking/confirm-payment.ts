@@ -15,6 +15,9 @@ type Deps = { db: SupabaseClient; payments: PaymentProvider; notifier?: Notifier
 export async function confirmPayment(deps: Deps, reference: string): Promise<ConfirmOutcome> {
   const { db, payments } = deps;
   const now = (deps.now ?? (() => new Date()))();
+  // A ₦0 booking never went to the provider; confirm_free_booking already settled it.
+  const { data: own } = await db.from('payments').select('provider').eq('reference', reference).maybeSingle();
+  if (own?.provider === 'none') return { status: 'already_processed' };
   const charge = await payments.verifyCharge(reference);
   if (charge.status === 'not_found' || charge.status === 'pending') return { status: 'pending' };
 
@@ -37,7 +40,7 @@ export async function confirmPayment(deps: Deps, reference: string): Promise<Con
 }
 
 /** Best effort: a notification failure must never undo or hide a confirmed payment. */
-async function notifyConfirmed(deps: { db: SupabaseClient; notifier: Notifier }, reference: string): Promise<void> {
+export async function notifyConfirmed(deps: { db: SupabaseClient; notifier: Notifier }, reference: string): Promise<void> {
   try {
     const { db } = deps;
     const { data: pay } = await db.from('payments').select('id, passenger_id').eq('reference', reference).single();

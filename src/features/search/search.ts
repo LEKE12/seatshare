@@ -27,6 +27,7 @@ export type SearchResult = {
   dropoffName: string;
   dropoffPosition: number;
   seatsLeft: number;
+  segmentM: number;
   seatPriceKobo: number;
   bookingFeeKobo: number;
   busSavingKobo: number | null;
@@ -111,6 +112,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       dropoffName: r.dropoff_name,
       dropoffPosition: r.dropoff_position,
       seatsLeft: r.seats_left,
+      segmentM: r.segment_m,
       seatPriceKobo: seatPrice,
       bookingFeeKobo: feeKobo,
       busSavingKobo: busSavingKobo(r.segment_m, seatPrice, feeKobo, settings),

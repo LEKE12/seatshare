@@ -113,6 +113,7 @@ export type Database = {
           boarding_code: string | null;
           booking_fee_kobo: number;
           cancelled_at: string | null;
+          company_id: string | null;
           created_at: string;
           dispute_outcome: string | null;
           dispute_resolved_at: string | null;
@@ -132,6 +133,7 @@ export type Database = {
           seat_price_kobo: number;
           segment_m: number;
           status: string;
+          subsidy_kobo: number;
           trip_instance_id: string;
         };
         ComputedFields: never;
@@ -140,6 +142,7 @@ export type Database = {
           boarding_code?: string | null;
           booking_fee_kobo: number;
           cancelled_at?: string | null;
+          company_id?: string | null;
           created_at?: string;
           dispute_outcome?: string | null;
           dispute_resolved_at?: string | null;
@@ -159,6 +162,7 @@ export type Database = {
           seat_price_kobo: number;
           segment_m: number;
           status?: string;
+          subsidy_kobo?: number;
           trip_instance_id: string;
         };
         Update: {
@@ -166,6 +170,7 @@ export type Database = {
           boarding_code?: string | null;
           booking_fee_kobo?: number;
           cancelled_at?: string | null;
+          company_id?: string | null;
           created_at?: string;
           dispute_outcome?: string | null;
           dispute_resolved_at?: string | null;
@@ -185,9 +190,17 @@ export type Database = {
           seat_price_kobo?: number;
           segment_m?: number;
           status?: string;
+          subsidy_kobo?: number;
           trip_instance_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "bookings_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "bookings_passenger_id_fkey";
             columns: ["passenger_id"];
@@ -1043,6 +1056,7 @@ export type Database = {
         Row: {
           account: string;
           booking_id: string | null;
+          company_id: string | null;
           created_at: string;
           credit_kobo: number;
           debit_kobo: number;
@@ -1056,6 +1070,7 @@ export type Database = {
         Insert: {
           account: string;
           booking_id?: string | null;
+          company_id?: string | null;
           created_at?: string;
           credit_kobo?: number;
           debit_kobo?: number;
@@ -1068,6 +1083,7 @@ export type Database = {
         Update: {
           account?: string;
           booking_id?: string | null;
+          company_id?: string | null;
           created_at?: string;
           credit_kobo?: number;
           debit_kobo?: number;
@@ -1083,6 +1099,13 @@ export type Database = {
             columns: ["booking_id"];
             isOneToOne: false;
             referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
             referencedColumns: ["id"];
           },
           {
@@ -2074,6 +2097,10 @@ export type Database = {
         };
         Returns: number;
       };
+      _subsidy_still_fits: {
+        Args: { p_booking: string; p_now: string };
+        Returns: boolean;
+      };
       accept_invite: {
         Args: { p_now: string; p_token_hash: string; p_user: string };
         Returns: string;
@@ -2212,7 +2239,27 @@ export type Database = {
           refund_ref: string;
         }[];
       };
+      company_prepaid_available: {
+        Args: { p_company: string };
+        Returns: number;
+      };
+      company_prepaid_available_at: {
+        Args: { p_company: string; p_now: string };
+        Returns: number;
+      };
+      company_subsidy_used: {
+        Args: { p_company: string; p_month: string; p_user: string };
+        Returns: number;
+      };
+      company_subsidy_used_at: {
+        Args: { p_company: string; p_month: string; p_now: string; p_user: string };
+        Returns: number;
+      };
       complete_unconfirmed: { Args: { p_now: string }; Returns: number };
+      confirm_free_booking: {
+        Args: { p_now: string; p_payment: string };
+        Returns: string;
+      };
       confirm_payment: {
         Args: {
           p_now: string;

@@ -26,18 +26,18 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   const { data: payment } = await db.from('payments').select('status, failure_reason, amount_kobo').eq('id', pay.id).single();
   const { data: rows } = await db
     .from('bookings')
-    .select('id, status, seat_price_kobo, booking_fee_kobo')
+    .select('id, status, seat_price_kobo, booking_fee_kobo, subsidy_kobo')
     .eq('payment_id', pay.id);
   const bookings = rows ?? [];
   const confirmedIds = new Set(bookings.filter((b) => b.status === 'confirmed').map((b) => b.id));
   const confirmed = confirmedIds.size > 0 ? (await listMyBookings(db, userId, ['confirmed'])).filter((b) => confirmedIds.has(b.id)) : [];
   const requested = payment?.status === 'success' ? await listRequestsOfPayment(db, userId, pay.id) : [];
   const expiresAt = requested.map((b) => b.expiresAt).filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
-  const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) + Number(b.booking_fee_kobo), 0);
+  const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) - Number(b.subsidy_kobo) + Number(b.booking_fee_kobo), 0);
 
   return (
     <main className="mx-auto w-full max-w-md p-4">
-      <PageHeader title="Your payment" />
+      <PageHeader title={Number(payment?.amount_kobo) === 0 ? 'Your booking' : 'Your payment'} />
       <Card className="space-y-3">
         {payment?.status === 'failed' && (payment.failure_reason === 'amount_mismatch' || payment.failure_reason === 'paid_after_failure') && (
           <p role="alert" className="text-danger">

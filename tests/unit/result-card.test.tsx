@@ -7,7 +7,7 @@ import type { SearchResult } from "@/features/search/search";
 const base: SearchResult = {
   instanceId: "i1", tripId: "t1", driverName: "Bisi L.", driverPhotoUrl: null, car: "Toyota Camry",
   pickupName: "Ikeja", pickupPosition: 0, pickupAt: new Date("2026-12-04T05:45:00Z"),
-  dropoffName: "Marina", dropoffPosition: 2, seatsLeft: 2, seatPriceKobo: 150000, bookingFeeKobo: 10000,
+  dropoffName: "Marina", dropoffPosition: 2, seatsLeft: 2, segmentM: 30000, seatPriceKobo: 150000, bookingFeeKobo: 10000,
   busSavingKobo: 65000, womenOnly: true, flags: [], bookingMode: "approve", rating: { avg: null, trips: 0 },
   visibility: "public", companyName: null,
 };
