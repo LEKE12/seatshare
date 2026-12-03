@@ -46,15 +46,24 @@ $$;
 revoke all on function public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text) from public, anon, authenticated;
 grant execute on function public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text) to service_role;
 
--- Subsidy a staff member has used or reserved for rides departing in a Lagos month ('YYYY-MM').
--- A pending hold only counts while it is live at p_now.
+-- The one rule for "the company will be charged this booking's subsidy": live bookings (a pending hold only while it is live
+-- at p_now), completed and no_show. Passenger-cancelled, declined, expired, refunded, driver-cancelled, not_boarded and failed
+-- bookings are not charged. Both the monthly cap and the prepaid reservation use it, so they cannot drift apart.
+create function public._subsidy_charged(p_status text, p_hold_expires_at timestamptz, p_now timestamptz) returns boolean
+language sql immutable security definer set search_path = '' as $$
+  select p_status in ('requested', 'confirmed', 'boarded', 'completed', 'no_show')
+      or (p_status = 'pending_payment' and p_hold_expires_at > p_now);
+$$;
+revoke all on function public._subsidy_charged(text, timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public._subsidy_charged(text, timestamptz, timestamptz) to service_role;
+
+-- Subsidy charged to the company for a staff member's rides departing in a Lagos month ('YYYY-MM'), released or not.
 create function public.company_subsidy_used_at(p_company uuid, p_user uuid, p_month text, p_now timestamptz) returns bigint
 language sql stable security definer set search_path = '' as $$
   select coalesce(sum(b.subsidy_kobo), 0)::bigint
   from public.bookings b join public.trip_instances i on i.id = b.trip_instance_id
   where b.company_id = p_company and b.passenger_id = p_user and b.subsidy_kobo > 0
-    and b.status not in ('declined', 'expired', 'payment_failed', 'cancelled_by_driver', 'refund_due')
-    and (b.status <> 'pending_payment' or b.hold_expires_at > p_now)
+    and public._subsidy_charged(b.status, b.hold_expires_at, p_now)
     and to_char(i.departure_at at time zone 'Africa/Lagos', 'YYYY-MM') = p_month;
 $$;
 create function public.company_subsidy_used(p_company uuid, p_user uuid, p_month text) returns bigint
@@ -63,7 +72,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Prepaid balance not yet promised to bookings: the company_prepaid balance minus the subsidy of bookings that will still
--- draw on it at release (live, completed or no_show, not yet released).
+-- draw on it at release (charged per _subsidy_charged and not yet released).
 create function public.company_prepaid_available_at(p_company uuid, p_now timestamptz) returns bigint
 language sql stable security definer set search_path = '' as $$
   select (
@@ -71,8 +80,7 @@ language sql stable security definer set search_path = '' as $$
               where account = 'company_prepaid' and company_id = p_company), 0)
     - coalesce((select sum(b.subsidy_kobo) from public.bookings b
                 where b.company_id = p_company and b.subsidy_kobo > 0 and b.released_at is null
-                  and (b.status in ('requested', 'confirmed', 'boarded', 'completed', 'no_show')
-                       or (b.status = 'pending_payment' and b.hold_expires_at > p_now))), 0)
+                  and public._subsidy_charged(b.status, b.hold_expires_at, p_now)), 0)
   )::bigint;
 $$;
 create function public.company_prepaid_available(p_company uuid) returns bigint
@@ -284,6 +292,78 @@ $$;
 revoke all on function public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb) from public, anon, authenticated;
 grant execute on function public.create_booking_hold(text, uuid, text, timestamptz, int, jsonb) to service_role;
 
+-- ---------- seat grant (shared by confirm_payment and confirm_free_booking) ----------
+-- The caller holds the instance lock. _grantable: may this paid (or free) hold get its seat now? A seat is only ever granted on
+-- a scheduled instance that has not departed (a driver cancel or departure voids the hold); an approve-mode request needs time
+-- for the driver to answer. A live hold keeps its seat. A lapsed one gets it only if the passenger has no other live booking
+-- there, a seat is free, and (subsidised) the subsidy it released still fits.
+create function public._grantable(p_booking uuid, p_now timestamptz) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_b public.bookings;
+  v_inst record;
+  v_ok boolean;
+begin
+  select * into v_b from public.bookings where id = p_booking;
+  if not found then return false; end if;
+  select i.status, i.departure_at, i.seats_offered, t.booking_mode into v_inst
+    from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_b.trip_instance_id;
+  if v_inst.status <> 'scheduled' or v_inst.departure_at <= p_now
+     or (v_inst.booking_mode = 'approve' and v_inst.departure_at - interval '15 minutes' <= p_now) then
+    return false;
+  end if;
+  if v_b.status = 'pending_payment' and v_b.hold_expires_at > p_now then return true; end if;
+  v_ok := not exists (
+      select 1 from public.bookings o
+      where o.trip_instance_id = v_b.trip_instance_id and o.passenger_id = v_b.passenger_id and o.id <> v_b.id
+        and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
+    )
+    and (
+      select count(*) from public.bookings o
+      where o.trip_instance_id = v_b.trip_instance_id and o.id <> v_b.id
+        and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
+    ) < v_inst.seats_offered;
+  -- The lapsed hold released its subsidy reservation: it must still fit to keep the price the passenger paid.
+  if v_ok and v_b.subsidy_kobo > 0 then
+    v_ok := public._subsidy_still_fits(v_b.id, p_now);
+  end if;
+  return v_ok;
+end;
+$$;
+
+-- _grant_seat: gives a grantable hold its seat. Approve-mode trips get a request (expiring after the policy window, at the
+-- latest 15 minutes before departure); instant trips are confirmed with a boarding code. Returns 'requested' or 'confirmed'.
+create function public._grant_seat(p_booking uuid, p_now timestamptz) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_b public.bookings;
+  v_inst record;
+  v_expiry_minutes int;
+begin
+  select * into v_b from public.bookings where id = p_booking;
+  select i.departure_at, t.booking_mode into v_inst
+    from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_b.trip_instance_id;
+  -- A lapsed pending hold of the same passenger on this instance would trip the live-booking unique index.
+  update public.bookings set status = 'expired'
+    where trip_instance_id = v_b.trip_instance_id and passenger_id = v_b.passenger_id
+      and id <> v_b.id and status = 'pending_payment' and hold_expires_at <= p_now;
+  if v_inst.booking_mode = 'approve' then
+    select request_expiry_minutes into v_expiry_minutes from public.policy_settings where id = 1;
+    update public.bookings set status = 'requested',
+      request_expires_at = least(p_now + make_interval(mins => v_expiry_minutes), v_inst.departure_at - interval '15 minutes')
+      where id = v_b.id;
+    return 'requested';
+  end if;
+  update public.bookings set status = 'confirmed' where id = v_b.id;
+  perform public._assign_boarding_code(v_b.id);
+  return 'confirmed';
+end;
+$$;
+revoke all on function public._grantable(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public._grant_seat(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public._grantable(uuid, timestamptz) to service_role;
+grant execute on function public._grant_seat(uuid, timestamptz) to service_role;
+
 -- ---------- confirm_payment ----------
 -- Redefined from 20261220000006_request_cutoff.sql. driver_payable is credited seat − subsidy (what the passenger paid for the
 -- seat); a refund_due booking refunds seat − subsidy + fee. A lapsed subsidised hold paid late keeps its seat only if the
@@ -299,7 +379,6 @@ declare
   v_txn uuid := gen_random_uuid();
   v_ok boolean;
   v_n_confirmed int := 0;
-  v_pol public.policy_settings;
   v_n_refund int := 0;
   v_debits bigint;
   v_credits bigint;
@@ -334,7 +413,6 @@ begin
     return 'failed';
   end if;
 
-  select * into v_pol from public.policy_settings where id = 1;
   update public.payments set status = 'success', paid_at = p_now where id = v_pay.id;
 
   -- Lock the instances in a fixed order, as create_booking_hold does.
@@ -349,48 +427,12 @@ begin
     select * from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired')
     order by trip_instance_id
   loop
-    select i.id, i.status, i.departure_at, i.seats_offered, t.driver_id, t.booking_mode into v_inst
+    select t.driver_id into v_inst
       from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_b.trip_instance_id;
-
-    -- A seat is only ever granted on a scheduled instance that has not departed (a driver cancel or departure voids the hold).
-    -- An approve-mode request needs time for the driver to answer: expiry would already have passed otherwise.
-    if v_inst.status <> 'scheduled' or v_inst.departure_at <= p_now
-       or (v_inst.booking_mode = 'approve' and v_inst.departure_at - interval '15 minutes' <= p_now) then
-      v_ok := false;
-    elsif v_b.status = 'pending_payment' and v_b.hold_expires_at > p_now then
-      v_ok := true;
-    else
-      v_ok := not exists (
-          select 1 from public.bookings o
-          where o.trip_instance_id = v_b.trip_instance_id and o.passenger_id = v_b.passenger_id and o.id <> v_b.id
-            and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
-        )
-        and (
-          select count(*) from public.bookings o
-          where o.trip_instance_id = v_b.trip_instance_id and o.id <> v_b.id
-            and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
-        ) < v_inst.seats_offered;
-      -- The lapsed hold released its subsidy reservation: it must still fit to keep the price the passenger paid.
-      if v_ok and v_b.subsidy_kobo > 0 then
-        v_ok := public._subsidy_still_fits(v_b.id, p_now);
-      end if;
-    end if;
-
+    v_ok := public._grantable(v_b.id, p_now);
     v_paid := v_b.seat_price_kobo - v_b.subsidy_kobo;
     if v_ok then
-      -- A lapsed pending hold of the same passenger on this instance would trip the live-booking unique index.
-      update public.bookings set status = 'expired'
-        where trip_instance_id = v_b.trip_instance_id and passenger_id = v_b.passenger_id
-          and id <> v_b.id and status = 'pending_payment' and hold_expires_at <= p_now;
-      if v_inst.booking_mode = 'approve' then
-        update public.bookings set status = 'requested',
-          request_expires_at = least(p_now + make_interval(mins => v_pol.request_expiry_minutes),
-                                     v_inst.departure_at - interval '15 minutes')
-          where id = v_b.id;
-      else
-        update public.bookings set status = 'confirmed' where id = v_b.id;
-        perform public._assign_boarding_code(v_b.id);
-      end if;
+      perform public._grant_seat(v_b.id, p_now);
       if v_paid > 0 then
         insert into public.ledger_entries (txn_id, account, driver_id, booking_id, payment_id, credit_kobo)
           values (v_txn, 'driver_payable', v_inst.driver_id, v_b.id, v_pay.id, v_paid);
@@ -434,9 +476,6 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_pay public.payments;
   v_b record;
-  v_inst record;
-  v_ok boolean;
-  v_pol public.policy_settings;
   v_n int := 0;
   v_requested boolean := false;
 begin
@@ -449,50 +488,17 @@ begin
   end if;
   if v_pay.status <> 'initialized' then raise exception 'UNAVAILABLE'; end if;
 
-  select * into v_pol from public.policy_settings where id = 1;
+  -- Lock the instances in a fixed order, as create_booking_hold does.
   perform 1 from public.trip_instances
     where id in (select trip_instance_id from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired'))
     order by id for update;
 
   for v_b in
-    select * from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired')
+    select id from public.bookings where payment_id = v_pay.id and status in ('pending_payment', 'expired')
     order by trip_instance_id
   loop
-    select i.id, i.status, i.departure_at, i.seats_offered, t.driver_id, t.booking_mode into v_inst
-      from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_b.trip_instance_id;
-    if v_inst.status <> 'scheduled' or v_inst.departure_at <= p_now
-       or (v_inst.booking_mode = 'approve' and v_inst.departure_at - interval '15 minutes' <= p_now) then
-      v_ok := false;
-    elsif v_b.status = 'pending_payment' and v_b.hold_expires_at > p_now then
-      v_ok := true;
-    else
-      v_ok := not exists (
-          select 1 from public.bookings o
-          where o.trip_instance_id = v_b.trip_instance_id and o.passenger_id = v_b.passenger_id and o.id <> v_b.id
-            and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
-        )
-        and (
-          select count(*) from public.bookings o
-          where o.trip_instance_id = v_b.trip_instance_id and o.id <> v_b.id
-            and (o.status in ('requested', 'confirmed', 'boarded') or (o.status = 'pending_payment' and o.hold_expires_at > p_now))
-        ) < v_inst.seats_offered
-        and public._subsidy_still_fits(v_b.id, p_now);
-    end if;
-    if not v_ok then raise exception 'UNAVAILABLE'; end if;
-
-    update public.bookings set status = 'expired'
-      where trip_instance_id = v_b.trip_instance_id and passenger_id = v_b.passenger_id
-        and id <> v_b.id and status = 'pending_payment' and hold_expires_at <= p_now;
-    if v_inst.booking_mode = 'approve' then
-      update public.bookings set status = 'requested',
-        request_expires_at = least(p_now + make_interval(mins => v_pol.request_expiry_minutes),
-                                   v_inst.departure_at - interval '15 minutes')
-        where id = v_b.id;
-      v_requested := true;
-    else
-      update public.bookings set status = 'confirmed' where id = v_b.id;
-      perform public._assign_boarding_code(v_b.id);
-    end if;
+    if not public._grantable(v_b.id, p_now) then raise exception 'UNAVAILABLE'; end if;
+    if public._grant_seat(v_b.id, p_now) = 'requested' then v_requested := true; end if;
     v_n := v_n + 1;
   end loop;
   if v_n = 0 then raise exception 'UNAVAILABLE'; end if;

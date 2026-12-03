@@ -263,6 +263,21 @@ describe('monthly cap', () => {
     expect(Number(used)).toBe(30000);
   });
 
+  it('a ride the staff member cancels frees their cap again', async () => {
+    const { ada, driver } = await scene('invoice', { kind: 'fixed', amount_kobo: 30000, monthly_cap_kobo: 30000 });
+    const [first, second] = [await bookingInst(driver, '2026-12-03'), await bookingInst(driver, '2026-12-04')];
+    const r1 = await book(ada, first);
+    if (!r1.ok) throw new Error(r1.message);
+    await pay(r1.reference);
+    expect((await quote(ada, second)).lines[0].subsidyKobo).toBe(0); // at the cap
+    const c = await cancelBookingAsPassenger({ db, now: () => NOW }, ada, (await bookingOf(ada, first)).id);
+    expect(c.ok).toBe(true);
+    expect((await quote(ada, second)).lines[0].subsidyKobo).toBe(30000);
+    const r2 = await book(ada, second);
+    if (!r2.ok) throw new Error(r2.message);
+    expect(Number((await bookingOf(ada, second)).subsidy_kobo)).toBe(30000);
+  });
+
   it('SQL refuses a hold whose subsidy breaks the rule or the cap', async () => {
     const { ada, inst } = await scene('invoice', { kind: 'fixed', amount_kobo: 30000, monthly_cap_kobo: 20000 });
     const hold = (subsidy: number) => db.rpc('create_booking_hold', {

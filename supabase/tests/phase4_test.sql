@@ -1,5 +1,5 @@
 begin;
-select plan(70);
+select plan(74);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -230,6 +230,19 @@ select is(public._subsidy_max(row('00000000-0000-0000-0000-0000000004c1', 'perce
   65000, 3, 'a', 'b'), 32500::bigint, '_subsidy_max: percent on an allowed day');
 select is(public._subsidy_max(row('00000000-0000-0000-0000-0000000004c1', 'full', null, null, null, array[1,2,3,4,5], null, now())::public.company_subsidy_rules,
   65000, 6, 'a', 'b'), 0::bigint, '_subsidy_max: nothing on a Saturday outside allowed days');
+select ok(not has_function_privilege('anon', 'public._subsidy_charged(text, timestamptz, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_charged(text, timestamptz, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_charged(text, timestamptz, timestamptz)', 'execute'), '_subsidy_charged is service_role only');
+select ok(not has_function_privilege('anon', 'public._grantable(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._grantable(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._grantable(uuid, timestamptz)', 'execute'), '_grantable is service_role only');
+select ok(not has_function_privilege('anon', 'public._grant_seat(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._grant_seat(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._grant_seat(uuid, timestamptz)', 'execute'), '_grant_seat is service_role only');
+select is(array(select s from unnest(array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show', 'not_boarded',
+  'cancelled_by_passenger', 'cancelled_by_driver', 'declined', 'expired', 'payment_failed', 'refund_due']) s
+  where public._subsidy_charged(s, now() + interval '1 minute', now())),
+  array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show'], 'only live, completed and no_show bookings are charged a subsidy');
 
 select * from finish();
 rollback;
