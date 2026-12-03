@@ -8,6 +8,7 @@ const LINKS = [
   ['/admin/alerts', 'Alerts'],
   ['/admin/chat-flags', 'Chat flags'],
   ['/admin/money', 'Money'],
+  ['/admin/companies', 'Companies'],
 ] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

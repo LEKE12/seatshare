@@ -4,7 +4,8 @@ export type AccountStatus = 'active' | 'paused' | 'removed';
 export const PAUSED_MESSAGE = 'Your account is paused. Contact support.';
 
 // Outcome messages travel in the URL as short codes only; text from the URL is never rendered.
-const MESSAGES = [PAUSED_MESSAGE] as const;
+export const NOT_COMPANY_ADMIN_MESSAGE = 'Only company admins can open that page.';
+const MESSAGES = [PAUSED_MESSAGE, NOT_COMPANY_ADMIN_MESSAGE] as const;
 
 /** null only for an active account; paused, removed, unknown or missing status all block (fail closed). */
 export function accountBlockMessage(status: AccountStatus | null | undefined): string | null {

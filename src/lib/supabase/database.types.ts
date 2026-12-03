@@ -218,6 +218,141 @@ export type Database = {
           },
         ];
       };
+      companies: {
+        Row: {
+          billing_mode: string;
+          created_at: string;
+          email_domains: string[];
+          id: string;
+          invite_code: string | null;
+          invite_code_enabled: boolean;
+          low_balance_warned_at: string | null;
+          monthly_fee_kobo: number;
+          name: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          billing_mode: string;
+          created_at?: string;
+          email_domains?: string[];
+          id?: string;
+          invite_code?: string | null;
+          invite_code_enabled?: boolean;
+          low_balance_warned_at?: string | null;
+          monthly_fee_kobo: number;
+          name: string;
+          status?: string;
+        };
+        Update: {
+          billing_mode?: string;
+          created_at?: string;
+          email_domains?: string[];
+          id?: string;
+          invite_code?: string | null;
+          invite_code_enabled?: boolean;
+          low_balance_warned_at?: string | null;
+          monthly_fee_kobo?: number;
+          name?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      company_members: {
+        Row: {
+          company_id: string;
+          joined_at: string;
+          joined_via: string;
+          removed_at: string | null;
+          role: string;
+          status: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_id: string;
+          joined_at?: string;
+          joined_via: string;
+          removed_at?: string | null;
+          role: string;
+          status?: string;
+          user_id: string;
+        };
+        Update: {
+          company_id?: string;
+          joined_at?: string;
+          joined_via?: string;
+          removed_at?: string | null;
+          role?: string;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_members_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_members_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "company_members_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      company_subsidy_rules: {
+        Row: {
+          allowed_days: number[] | null;
+          allowed_place_ids: string[] | null;
+          amount_kobo: number | null;
+          company_id: string;
+          kind: string;
+          monthly_cap_kobo: number | null;
+          percent: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          allowed_days?: number[] | null;
+          allowed_place_ids?: string[] | null;
+          amount_kobo?: number | null;
+          company_id: string;
+          kind?: string;
+          monthly_cap_kobo?: number | null;
+          percent?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          allowed_days?: number[] | null;
+          allowed_place_ids?: string[] | null;
+          amount_kobo?: number | null;
+          company_id?: string;
+          kind?: string;
+          monthly_cap_kobo?: number | null;
+          percent?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_subsidy_rules_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: true;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       conversations: {
         Row: {
           created_at: string;
@@ -599,6 +734,7 @@ export type Database = {
           channel: string;
           created_at: string;
           id: number;
+          to_email: string | null;
           to_phone: string | null;
           to_user: string | null;
         };
@@ -608,6 +744,7 @@ export type Database = {
           channel: string;
           created_at?: string;
           id?: number;
+          to_email?: string | null;
           to_phone?: string | null;
           to_user?: string | null;
         };
@@ -616,6 +753,7 @@ export type Database = {
           channel?: string;
           created_at?: string;
           id?: number;
+          to_email?: string | null;
           to_phone?: string | null;
           to_user?: string | null;
         };
@@ -1155,8 +1293,8 @@ export type Database = {
         Row: {
           band_max_pct: number;
           band_min_pct: number;
-          bus_fare_per_km_kobo: number;
           booking_fee_kobo: number;
+          bus_fare_per_km_kobo: number;
           hold_minutes: number;
           id: number;
           min_seat_price_kobo: number;
@@ -1169,8 +1307,8 @@ export type Database = {
         Insert: {
           band_max_pct: number;
           band_min_pct: number;
-          bus_fare_per_km_kobo?: number;
           booking_fee_kobo: number;
+          bus_fare_per_km_kobo?: number;
           hold_minutes: number;
           id?: number;
           min_seat_price_kobo: number;
@@ -1182,8 +1320,8 @@ export type Database = {
         Update: {
           band_max_pct?: number;
           band_min_pct?: number;
-          bus_fare_per_km_kobo?: number;
           booking_fee_kobo?: number;
+          bus_fare_per_km_kobo?: number;
           hold_minutes?: number;
           id?: number;
           min_seat_price_kobo?: number;
@@ -1763,6 +1901,12 @@ export type Database = {
         Returns: Json;
       };
       _is_active_admin: { Args: { p_user: string }; Returns: boolean };
+      _my_admin_company_ids: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
+      _my_company_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      _new_invite_code: { Args: Record<PropertyKey, never>; Returns: string };
       _pick_boarding_code: {
         Args: { p_forced?: string[]; p_instance: string };
         Returns: string;
@@ -1775,6 +1919,35 @@ export type Database = {
           p_fee: number;
         };
         Returns: number;
+      };
+      admin_create_company: {
+        Args: {
+          p_admin: string;
+          p_billing_mode: string;
+          p_domains: string[];
+          p_fee: number;
+          p_name: string;
+          p_now: string;
+        };
+        Returns: string;
+      };
+      admin_set_company_admin: {
+        Args: {
+          p_admin: string;
+          p_company: string;
+          p_now: string;
+          p_user: string;
+        };
+        Returns: undefined;
+      };
+      admin_set_subsidy_rule: {
+        Args: {
+          p_admin: string;
+          p_company: string;
+          p_now: string;
+          p_rule: Json;
+        };
+        Returns: undefined;
       };
       anonymise_user: {
         Args: { p_now: string; p_user: string };
