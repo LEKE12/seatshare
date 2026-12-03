@@ -164,7 +164,7 @@ export function RunClient({
               className="w-40 rounded-xl border border-line bg-white px-3 py-3 text-center font-mono text-3xl font-bold tracking-[0.4em] text-ink placeholder:text-line focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" />
             <Button type="submit" disabled={pending || code.length !== 4} className="flex-1">Board</Button>
           </form>
-          <Button onClick={end} disabled={pending} variant="outline" className="!border-danger !text-danger" full>End trip</Button>
+          <Button onClick={end} disabled={pending} full className="py-4 text-lg">End trip</Button>
         </Card>
       )}
       {status !== 'scheduled' && status !== 'in_progress' && <p className="text-muted">This trip is {status.replace('_', ' ')}.</p>}
