@@ -80,6 +80,33 @@ async function main(): Promise<void> {
 
   await db.from('emergency_contacts').insert({ user_id: ids.Ada, name: 'Mum', phone: '+2348031234567' });
 
+  // Acme Ltd: prepaid, 50% subsidy, Chidi is the company admin and Ada is staff (joined with the invite code).
+  const nowIso = new Date().toISOString();
+  const must = <T>(r: { data: T; error: { message: string } | null }, what: string): T => {
+    if (r.error) throw new Error(`${what}: ${r.error.message}`);
+    return r.data;
+  };
+  const company = must(await db.rpc('admin_create_company', {
+    p_admin: ids.Tola, p_name: 'Acme Ltd', p_domains: ['acme.ng'], p_billing_mode: 'prepaid', p_fee: 5_000_000, p_now: nowIso,
+  }), 'Create Acme Ltd') as string;
+  must(await db.rpc('admin_set_subsidy_rule', {
+    p_admin: ids.Tola, p_company: company, p_now: nowIso,
+    p_rule: { kind: 'percent', percent: 50, amount_kobo: null, monthly_cap_kobo: null, allowed_days: null, allowed_place_ids: null },
+  }), 'Acme subsidy rule');
+  must(await db.rpc('admin_set_company_admin', { p_admin: ids.Tola, p_company: company, p_user: ids.Chidi, p_now: nowIso }), 'Acme admin');
+  const { data: acme } = await db.from('companies').select('invite_code').eq('id', company).single();
+  must(await db.rpc('join_with_code', { p_user: ids.Ada, p_code: acme!.invite_code, p_now: nowIso }), 'Ada joins Acme');
+  // These read the validated app env at import time, so load them only after .env.local is in place.
+  const { FakePaymentProvider } = await import('../src/features/booking/payments/fake-provider');
+  const { confirmPayment } = await import('../src/features/booking/confirm-payment');
+  const { startTopUp } = await import('../src/features/companies/billing');
+  const payments = new FakePaymentProvider(db);
+  const top = await startTopUp({ db, payments }, ids.Chidi, 10_000_000);
+  if (!top.ok) throw new Error(`Acme top-up: ${top.message}`);
+  const reference = top.checkoutUrl.split('/dev/pay/')[1];
+  must(await db.from('fake_payment_charges').insert({ reference, status: 'success', amount_kobo: 10_000_000 }), 'Acme charge');
+  await confirmPayment({ db, payments }, reference);
+
   const pricing = await getPricingSettings(db);
   const rate = pricing.ratePerKmKobo;
   const deps = { db, maps: new FakeMapsProvider() };
@@ -107,6 +134,10 @@ async function main(): Promise<void> {
       seatsOffered: 3, bookingMode: 'instant',
     }],
   ];
+  trips.push(['Chidi', 'tomorrow 08:00, Acme Ltd staff only (Lekki to Victoria Island)', {
+    ...base, kind: 'one_off', placeIds: ['lekki-1', 'ikoyi', 'vi'], departureTime: '08:00', oneOffDate: tomorrow,
+    seatsOffered: 3, bookingMode: 'instant', visibility: 'group',
+  }]);
   for (const [driver, label, input] of trips) {
     const r = await postTrip(deps, ids[driver], input);
     if (!r.ok) throw new Error(`Trip "${label}" for ${driver}: ${r.message}`);
@@ -117,10 +148,13 @@ async function main(): Promise<void> {
 Demo ready. Open http://localhost:3000/login and log in with code 123456:
 
   0800 000 0001  Bisi Lawal   driver (instant booking)
-  0800 000 0002  Chidi Eze    driver (one trip needs his approval)
-  0800 000 0003  Ada Okafor   passenger (has an emergency contact)
-  0800 000 0004  Tola Admin   staff (admin pages)
+  0800 000 0002  Chidi Eze    driver (one trip needs his approval), Acme Ltd company admin (/company)
+  0800 000 0003  Ada Okafor   passenger, Acme Ltd staff (has an emergency contact)
+  0800 000 0004  Tola Admin   staff (admin pages, /admin/companies)
   0800 000 0005, 0800 000 0006  spare numbers: sign up as new users
+
+Acme Ltd (prepaid, ₦100,000 balance, 50% subsidy): Ada sees Chidi's "Acme Ltd staff only" trip tomorrow 08:00.
+Other people join Acme at /join with invite code ${acme!.invite_code}, or with a work email at acme.ng.
 
 Use a normal window for one person and a private/incognito window for another.
 Bisi's Gbagada → Marina trip leaves at ${soon.time} (Lagos time) — book it as Ada, then start it as Bisi.`);

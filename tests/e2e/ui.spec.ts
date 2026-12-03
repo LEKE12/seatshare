@@ -68,6 +68,7 @@ test('layout: no overflow at 360px, signed-out shell, bottom nav, sticky bars cl
   const driverCtx = await browser.newContext(ctxOpts);
   const passengerCtx = await browser.newContext(ctxOpts);
   const outCtx = await browser.newContext(ctxOpts);
+  let uiCompanyId: string | null = null;
   try {
     const driver = await driverCtx.newPage();
     const passenger = await passengerCtx.newPage();
@@ -111,8 +112,20 @@ test('layout: no overflow at 360px, signed-out shell, bottom nav, sticky bars cl
     }
 
     // Signed-in pages: no overflow.
-    for (const p of ['/profile', '/bookings', '/messages']) await noOverflow(passenger, p);
+    for (const p of ['/profile', '/bookings', '/messages', '/join']) await noOverflow(passenger, p);
     await noOverflow(driver, '/drive');
+
+    // Company pages: make the driver the admin of a throwaway company (removed again in `finally`).
+    const db = localServiceClient();
+    const { data: drv } = await db.from('driver_applications').select('user_id').eq('plate', 'E2E123XY').single();
+    const { data: co, error: coErr } = await db.from('companies')
+      .insert({ name: 'UI Layout Co', billing_mode: 'prepaid', monthly_fee_kobo: 0 }).select('id').single();
+    if (coErr) throw coErr;
+    uiCompanyId = co!.id;
+    const { error: memErr } = await db.from('company_members')
+      .insert({ company_id: uiCompanyId, user_id: drv!.user_id, role: 'admin', joined_via: 'admin' });
+    if (memErr) throw memErr;
+    for (const p of ['/company', '/company/billing']) await noOverflow(driver, p);
 
     // Bottom nav.
     await passenger.goto('/bookings', { waitUntil: 'networkidle' });
@@ -138,6 +151,12 @@ test('layout: no overflow at 360px, signed-out shell, bottom nav, sticky bars cl
     await expect(passenger).toHaveURL(/\/rides\//);
     await expectAboveNav(passenger, passenger.getByRole('button', { name: 'Emergency' }));
   } finally {
+    if (uiCompanyId) {
+      const db = localServiceClient();
+      await db.from('company_members').delete().eq('company_id', uiCompanyId);
+      await db.from('company_subsidy_rules').delete().eq('company_id', uiCompanyId);
+      await db.from('companies').delete().eq('id', uiCompanyId);
+    }
     await Promise.all([driverCtx.close(), passengerCtx.close(), outCtx.close()]);
   }
 });

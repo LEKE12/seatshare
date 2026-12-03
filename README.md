@@ -28,10 +28,19 @@ This creates ready accounts (log in with code `123456`) and some Lagos trips:
 | Phone | Who |
 | --- | --- |
 | `08000000001` | Bisi Lawal, driver: a trip leaving in about 20 minutes, plus weekdays 06:45 Ikeja → Marina |
-| `08000000002` | Chidi Eze, driver: weekdays 07:15 Lekki → Victoria Island (approves each request), tomorrow 17:30 Marina → Festac |
-| `08000000003` | Ada Okafor, passenger, with one emergency contact |
-| `08000000004` | Tola Admin, staff |
+| `08000000002` | Chidi Eze, driver: weekdays 07:15 Lekki → Victoria Island (approves each request), tomorrow 17:30 Marina → Festac. Also the **company admin** of Acme Ltd, with a tomorrow 08:00 Lekki → Victoria Island trip for Acme staff only |
+| `08000000003` | Ada Okafor, passenger, with one emergency contact. **Acme Ltd staff** |
+| `08000000004` | Tola Admin, staff (platform admin; `/admin/companies`) |
 | `08000000005`, `08000000006` | spare: sign up as new users |
+
+#### Company demo (Acme Ltd)
+
+The seed also creates **Acme Ltd**: prepaid with a ₦100,000 balance (₦50,000 monthly fee), email domain `acme.ng`, and a 50% subsidy.
+
+- **`/company`** (log in as Chidi, `08000000002`): the company portal with the monthly summary, staff and invites, `/company/billing` (balance, top-up through the fake checkout, invoices), `/company/rides`, `/company/usage` and the CSV export.
+- **`/join`** (any verified user): join a company with its invite code (printed at the end of `pnpm demo:seed`, also on `/company`) or with a work email. For a work email at `acme.ng`, the 6-digit code is not sent anywhere in development: read it from the `body` of the newest `fake_outbox` row with `channel = 'email'`. Invite links look like `/join/<token>`, made on `/company/invites`.
+- **Group trips:** as Ada, tick "Company trips only" on `/search` to find Chidi's Acme-only trip. Acme covers half the fare and the ₦100 booking fee is ₦0 for staff. A logged-out visitor or a non-member never sees it.
+- **Platform admin** (Tola): `/admin/companies` creates companies, sets the subsidy rule and company admin, and marks invoices paid.
 
 Use a normal window for one person and a private/incognito window for another. Run it again any time to start over (it wipes the local database).
 
