@@ -249,14 +249,28 @@ describe('release of a subsidised booking', () => {
     expect(due).not.toContain(s.booking.id);
   });
 
-  it('a ₦0 booking cancelled late (driver keeps the seat): the company pays the whole subsidy', async () => {
-    for (const when of [HALF_TIER, NO_REFUND_TIER]) {
+  it('a ₦0 booking cancelled late: the company pays the fraction the driver keeps under the tier', async () => {
+    for (const [when, share] of [[HALF_TIER, 32500], [NO_REFUND_TIER, 65000]] as const) {
       const s = await scene('invoice', { kind: 'full' });
       expect((await cancelBookingAsPassenger({ db, now: () => when }, s.ada, s.booking.id)).ok).toBe(true);
       const at = await finish(s);
-      expect(await release(s.booking.id, at)).toBe(65000);
-      expect(await receivable(s.company)).toBe(65000);
+      expect(await release(s.booking.id, at)).toBe(share);
+      expect(await receivable(s.company)).toBe(share);
+      expect(await balance('driver_available', { booking_id: s.booking.id })).toBe(share);
+      expect(await releasedKobo(s.booking.id)).toMatchObject({ kobo: share });
+      await expectBalanced(s.booking.id);
     }
+  });
+
+  it('a ₦0 half-tier cancel with an odd subsidy floors the company share like the half refund', async () => {
+    const s = await scene('invoice', { kind: 'fixed', amount_kobo: 65001 }); // fixed caps at the seat: 65000
+    expect(Number(s.booking.subsidy_kobo)).toBe(65000);
+    // Make the subsidy odd while keeping the booking fully subsidised (seat = subsidy).
+    await db.from('bookings').update({ seat_price_kobo: 64999, subsidy_kobo: 64999 }).eq('id', s.booking.id).throwOnError();
+    expect((await cancelBookingAsPassenger({ db, now: () => HALF_TIER }, s.ada, s.booking.id)).ok).toBe(true);
+    const at = await finish(s);
+    expect(await release(s.booking.id, at)).toBe(32499);
+    expect(await receivable(s.company)).toBe(32499);
   });
 
   it('a cancelled_by_driver booking never releases, so the company pays nothing', async () => {

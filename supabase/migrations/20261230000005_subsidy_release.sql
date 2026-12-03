@@ -14,7 +14,7 @@ create index ledger_entries_company_payment_idx on public.ledger_entries (compan
 alter table public.bookings
   add column subsidy_released_kobo bigint not null default 0 check (subsidy_released_kobo >= 0),
   -- The refund tier of a passenger cancel. A ₦0 booking keeps nothing in driver_payable, so release needs the tier to know
-  -- whether the driver kept the seat (and the company pays) or the cancel was a full refund (the company pays nothing).
+  -- how much of the seat the driver kept (the company pays that fraction of the subsidy).
   add column cancel_refund_tier text check (cancel_refund_tier in ('full', 'half', 'none'));
 
 -- ---------- the company share ----------
@@ -22,20 +22,25 @@ alter table public.bookings
 -- What the company pays toward a finished booking at release. p_kept is the booking's driver_payable balance (what the
 -- passenger paid and did not get back).
 --   completed / no_show       → the whole subsidy
---   cancelled_by_passenger    → floor(subsidy × kept / (seat − subsidy)); for a ₦0 booking (nothing paid) the whole subsidy
---                               when the tier left the driver the seat ('half' / 'none'), 0 on a full-refund cancel
+--   cancelled_by_passenger    → floor(subsidy × kept / (seat − subsidy)); for a ₦0 booking (nothing paid) the fraction the
+--                               driver keeps under the cancel tier: 'full' 0, 'half' floor(subsidy × (100 − half_pct) / 100)
+--                               (floor(subsidy / 2) at the default 50 %, the same flooring as the half refund), 'none' all
 --   anything else             → 0
 create function public._subsidy_share(
   p_status text, p_seat bigint, p_subsidy bigint, p_kept bigint, p_cancel_tier text
 ) returns bigint
-language sql immutable security definer set search_path = '' as $$
+language sql stable security definer set search_path = '' as $$
   select case
     when p_subsidy <= 0 then 0
     when p_status in ('completed', 'no_show') then p_subsidy
     when p_status = 'cancelled_by_passenger' and p_seat - p_subsidy > 0 then
       least(p_subsidy, (p_subsidy * greatest(p_kept, 0)) / (p_seat - p_subsidy)) -- integer division floors
     when p_status = 'cancelled_by_passenger' then
-      case when p_cancel_tier in ('half', 'none') then p_subsidy else 0 end
+      case p_cancel_tier
+        when 'none' then p_subsidy
+        when 'half' then (p_subsidy * (100 - (select p.passenger_half_refund_pct from public.policy_settings p where p.id = 1))) / 100
+        else 0
+      end
     else 0
   end::bigint;
 $$;

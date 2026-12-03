@@ -277,8 +277,8 @@ select is(array[
     public._subsidy_share('cancelled_by_passenger', 65000, 65000, 0, 'none'),
     public._subsidy_share('cancelled_by_driver', 65000, 32500, 0, null),
     public._subsidy_share('completed', 65000, 0, 65000, null)],
-  array[32500, 32500, 16250, 0, 0, 65000, 65000, 0, 0]::bigint[],
-  '_subsidy_share: full share on completed/no_show, pro rata on a cancel, 0 on a full-refund cancel of a 0 booking');
+  array[32500, 32500, 16250, 0, 0, 32500, 65000, 0, 0]::bigint[],
+  '_subsidy_share: full share on completed/no_show, pro rata on a cancel, 0 booking follows the tier (full 0, half floor half, none all)');
 select has_column('public', 'ledger_entries', 'company_payment_id', 'ledger_entries.company_payment_id exists');
 select has_column('public', 'bookings', 'subsidy_released_kobo', 'bookings.subsidy_released_kobo exists');
 select lives_ok($$insert into public.ledger_entries (txn_id, account, company_payment_id, debit_kobo)
