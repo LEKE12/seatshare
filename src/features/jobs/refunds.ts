@@ -48,6 +48,16 @@ export async function finaliseRefund(deps: JobDeps, c: Claim, ok: boolean, provi
   return c.amount;
 }
 
+/**
+ * The provider failed a refund we recorded as succeeded: reverse_refund puts the amount back in refund_payable (once:
+ * it locks the row and only reverses a 'succeeded' refund) and marks it failed, so this job retries it under the cap.
+ */
+export async function reverseRefund(deps: Pick<JobDeps, "db">, refundRef: string, providerRef: string | undefined): Promise<boolean> {
+  const { data, error } = await deps.db.rpc("reverse_refund", { p_refund_ref: refundRef, p_provider_ref: providerRef ?? null });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
 async function paymentInfo(deps: JobDeps, paymentId: string) {
   const { data, error } = await deps.db
     .from("payments")

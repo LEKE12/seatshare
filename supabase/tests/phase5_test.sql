@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(24);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -109,6 +109,22 @@ select is(
        to_regprocedure('public.set_paystack_recipient(text, text, text)'),
        to_regprocedure('public.clear_paystack_recipient()'))),
   2, 'the task 4 functions are security definer with search_path = ''''');
+
+select ok(not has_function_privilege('anon', 'public.reverse_payout(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.reverse_payout(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.reverse_payout(uuid, text, timestamptz)', 'execute'),
+  'reverse_payout is service_role only');
+select ok(not has_function_privilege('anon', 'public.reverse_refund(text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.reverse_refund(text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.reverse_refund(text, text)', 'execute'),
+  'reverse_refund is service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public.reverse_payout(uuid, text, timestamptz)'),
+       to_regprocedure('public.reverse_refund(text, text)'))),
+  2, 'the reversal functions are security definer with search_path = ''''');
 
 select * from finish();
 rollback;

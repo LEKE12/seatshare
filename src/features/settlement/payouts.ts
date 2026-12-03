@@ -141,6 +141,37 @@ export async function settleTransfer(
 }
 
 /**
+ * Paystack failed or reversed a payout we recorded as paid: reverse_payout puts the money back in driver_available
+ * (once: it locks the row and only reverses a 'paid' payout) and marks it 'reversed', so the next payout run pays it
+ * again with a new transfer_ref. Only the call that reversed it tells the driver. Returns whether this call reversed it.
+ */
+export async function reversePayout(
+  deps: Pick<PayoutDeps, "db" | "notifier">,
+  p: { payoutId: string; driverId: string; amount: number },
+  reason: string | undefined,
+  now: Date,
+): Promise<boolean> {
+  const { data, error } = await deps.db.rpc("reverse_payout", {
+    p_payout: p.payoutId,
+    p_reason: reason ?? "Transfer reversed",
+    p_now: now.toISOString(),
+  });
+  if (error) throw new Error(error.message);
+  if (data !== true) return false;
+  try {
+    await notify(deps, p.driverId, {
+      kind: "payout_failed",
+      title: "Payout not completed",
+      body: `Your payout of ${formatNaira(p.amount)} couldn't be completed. It's back in your balance.`,
+      url: "/drive/earnings",
+    });
+  } catch (e) {
+    console.error("payout reversal notification failed:", e);
+  }
+  return true;
+}
+
+/**
  * Re-drives one claimed stale payout. The provider is asked first whether the earlier transfer landed: success or failed
  * is settled without a new call; pending gives the claim's attempt back and leaves the payout for later; only
  * not_found re-sends, with the same transfer_ref.

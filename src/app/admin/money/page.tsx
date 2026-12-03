@@ -141,7 +141,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
             {payouts.map((p) => (
               <Card as="li" key={p.id} className="flex items-center justify-between gap-2 text-sm">
                 <span className="min-w-0">
-                  <span className="mr-2"><Chip tone={p.status === 'failed' ? 'muted' : 'accent'}>{p.status}</Chip></span>
+                  <span className="mr-2"><Chip tone={p.status === 'pending' ? 'accent' : 'muted'}>{p.status}</Chip></span>
                   {displayName(profiles.find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {when(p.created_at)}{p.status === 'pending' && ` · pending for ${age(p.created_at)}`}
                   {p.failure_reason && <span className="block text-danger">{p.failure_reason}</span>}
                 </span>
@@ -187,7 +187,7 @@ async function load(db: ReturnType<typeof createAdminSupabase>) {
   };
   const [totals, payouts, refunds, owedList, owedSummary, attention] = await Promise.all([
     db.rpc('ledger_totals').then(ok),
-    db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
+    db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed', 'reversed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.from('refunds').select('id, payment_id, amount_kobo, status, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.rpc('refunds_owed').then(ok),
     db.rpc('refunds_owed_summary').then(ok),

@@ -2,8 +2,8 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notifier } from '@/features/notify/notifier';
 import { confirmPayment } from '@/features/booking/confirm-payment';
-import { finaliseRefund } from '@/features/jobs/refunds';
-import { settleTransfer, type Bank } from '@/features/settlement/payouts';
+import { finaliseRefund, reverseRefund } from '@/features/jobs/refunds';
+import { reversePayout, settleTransfer, type Bank } from '@/features/settlement/payouts';
 import type { PaymentProvider } from './provider';
 import { verifyWebhookSignature } from './signature';
 import { asRecord, kobo } from './paystack-http';
@@ -66,11 +66,8 @@ async function onTransfer(deps: Deps, event: string, transferRef: string): Promi
   if (error) throw new Error(error.message);
   if (!p) return;
   if (p.status !== 'pending') {
-    // A transfer accepted earlier is recorded as paid at once; Paystack can still fail or reverse it later.
-    // The ledger has no reversal posting for a paid payout, so staff must reconcile it.
-    if (p.status === 'paid' && event !== 'transfer.success') {
-      console.error(`paystack ${event} for paid payout ${transferRef}: staff must reconcile`);
-    }
+    // An accepted transfer is recorded as paid at once; Paystack can still fail or reverse it later.
+    if (p.status === 'paid' && event !== 'transfer.success') await reversePaid(deps, p, transferRef);
     return;
   }
   const found = await deps.payments.lookupTransfer(transferRef);
@@ -95,10 +92,26 @@ async function onTransfer(deps: Deps, event: string, transferRef: string): Promi
   }
 }
 
+/** A paid payout Paystack failed or reversed: reverse it only when transfer/verify confirms the failure. */
+async function reversePaid(
+  deps: Deps,
+  p: { id: unknown; driver_id: unknown; amount_kobo: unknown },
+  transferRef: string,
+): Promise<void> {
+  const found = await deps.payments.lookupTransfer(transferRef);
+  if (found.status !== 'failed') {
+    console.error(`paystack reports ${found.status} for paid payout ${transferRef} after a failure event: staff must check`);
+    return;
+  }
+  const now = (deps.now ?? (() => new Date()))();
+  await reversePayout(deps, { payoutId: p.id as string, driverId: p.driver_id as string, amount: Number(p.amount_kobo) }, found.reason, now);
+}
+
 /**
  * refund.* identifies the transaction (data.transaction_reference), not our refundRef. It is mapped to the payment's
  * pending refund claim only when that is unambiguous: exactly one pending claim, and the event amount equals it.
  * Otherwise nothing changes and the refunds job's lookupRefund re-drive settles the claim.
+ * refund.failed with no such claim may be about a refund already recorded as succeeded: see reverseSucceeded.
  */
 async function onRefund(deps: Deps, event: string, data: Record<string, unknown>): Promise<void> {
   const { db } = deps;
@@ -114,16 +127,13 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
     .eq('payment_id', pay.id)
     .eq('status', 'pending');
   if (ce) throw new Error(ce.message);
-  if (!claims || claims.length !== 1) {
-    // A refund Paystack accepted is recorded as succeeded at once; a later refund.failed needs a person.
-    if (claims?.length === 0 && event === 'refund.failed') {
-      console.error(`paystack refund.failed for payment ${reference} with no pending claim: staff must reconcile`);
-    }
+  const eventAmount = kobo(data.amount);
+  if (claims?.length !== 1 || eventAmount !== Number(claims[0].amount_kobo)) {
+    if (event === 'refund.failed') await reverseSucceeded(deps, pay.id as string, reference, data, eventAmount);
     return;
   }
   const [c] = claims;
   const amount = Number(c.amount_kobo);
-  if (kobo(data.amount) !== amount) return;
   const found = await deps.payments.lookupRefund({
     reference,
     refundRef: c.refund_ref as string,
@@ -141,4 +151,44 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
   } catch (e) {
     if (!isNotPending(e)) throw e; // the job finalised it first
   }
+}
+
+/**
+ * refund.failed for a refund we recorded as succeeded (Paystack accepted it, then failed it). The refund is identified
+ * by its Paystack id (our provider_ref), or else by being the payment's only succeeded refund of the event amount. It is
+ * reversed only when the provider's refund list confirms the failure; reverse_refund locks the row, so a replay or a
+ * racing delivery posts once. The amount is owed again and the refunds job retries it under the attempt cap.
+ */
+async function reverseSucceeded(
+  deps: Deps,
+  paymentId: string,
+  reference: string,
+  data: Record<string, unknown>,
+  eventAmount: number | null,
+): Promise<void> {
+  const { data: done, error } = await deps.db
+    .from('refunds')
+    .select('refund_ref, amount_kobo, created_at, provider_ref')
+    .eq('payment_id', paymentId)
+    .eq('status', 'succeeded');
+  if (error) throw new Error(error.message);
+  const paystackId = data.id === undefined || data.id === null ? null : String(data.id);
+  const byId = paystackId ? (done ?? []).filter((r) => r.provider_ref === paystackId) : [];
+  const candidates = byId.length > 0 ? byId : (done ?? []).filter((r) => Number(r.amount_kobo) === eventAmount);
+  if (candidates.length !== 1) {
+    if (candidates.length > 1) console.error(`paystack refund.failed for payment ${reference} is ambiguous: staff must reconcile`);
+    return;
+  }
+  const [r] = candidates;
+  const found = await deps.payments.lookupRefund({
+    reference,
+    refundRef: r.refund_ref as string,
+    amountKobo: Number(r.amount_kobo),
+    claimedAt: new Date(r.created_at as string),
+  });
+  if (found.status !== 'failed') {
+    console.error(`paystack reports ${found.status} for refund ${r.refund_ref as string} after refund.failed: staff must check`);
+    return;
+  }
+  await reverseRefund(deps, r.refund_ref as string, found.providerRef);
 }

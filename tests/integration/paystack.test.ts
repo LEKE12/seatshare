@@ -13,6 +13,7 @@ import { signWebhook } from '@/features/booking/payments/signature';
 import { refundPayment } from '@/features/jobs/refunds';
 import { payoutDriver } from '@/features/settlement/payouts';
 import { FakeNotifier } from '@/features/notify/fake-notifier';
+import { formatNaira } from '@/lib/money';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
 
 const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -137,6 +138,10 @@ async function claimedRefund(kobo: number, claimAt: Date) {
   if (se) throw se;
   return { paymentId: p.id as string, reference, refundRef };
 }
+async function owed(paymentId: string) {
+  const { data } = await db.from('ledger_entries').select('credit_kobo, debit_kobo').eq('payment_id', paymentId).eq('account', 'refund_payable');
+  return (data ?? []).reduce((a, x) => a + Number(x.credit_kobo) - Number(x.debit_kobo), 0);
+}
 async function refundRow(refundRef: string) {
   const { data } = await db.from('refunds').select('status, provider_ref').eq('refund_ref', refundRef).single();
   return data!;
@@ -219,17 +224,52 @@ describe('Paystack webhook', () => {
     expect(await balance(p.driver, 'driver_available')).toBe(150000);
   });
 
-  it('transfer.success marks the pending payout paid; a transfer.reversed after that is logged for staff, not re-posted', async () => {
+  it('transfer.success marks the pending payout paid; a later transfer.reversed posts one reversal and re-pays next run', async () => {
     const p = await pendingPayout(150000);
     let status = 'success';
     on('GET', `/transfer/verify/${p.transferRef}`, () => ok({ status, reference: p.transferRef, transfer_code: 'TRF_x' }));
     expect((await webhook({ event: 'transfer.success', data: { reference: p.transferRef } })).status).toBe(200);
     expect((await payoutRow(p.payoutId)).status).toBe('paid');
+    expect(await balance(p.driver, 'driver_available')).toBe(0);
+
     status = 'reversed';
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await webhook({ event: 'transfer.reversed', data: { reference: p.transferRef } })).status).toBe(200);
+    const reversed = { event: 'transfer.reversed', data: { reference: p.transferRef, status: 'reversed' } };
+    // A replay racing the first delivery, then one more replay: one reversal only.
+    const res = await Promise.all([webhook(reversed), webhook(reversed)]);
+    expect(res.map((r) => r.status)).toEqual([200, 200]);
+    expect((await webhook(reversed)).status).toBe(200);
+    expect(await payoutRow(p.payoutId)).toMatchObject({ status: 'reversed' });
+    expect(await balance(p.driver, 'driver_available')).toBe(150000);
+    expect(await balance(p.driver, 'transfers_in_transit')).toBe(0);
+    const { data: rows } = await db.from('ledger_entries').select('txn_id, debit_kobo, credit_kobo').eq('payout_id', p.payoutId);
+    expect(new Set(rows!.map((r) => r.txn_id)).size).toBe(3); // start, finish, one reversal
+    expect(rows!.reduce((a, r) => a + Number(r.debit_kobo), 0)).toBe(rows!.reduce((a, r) => a + Number(r.credit_kobo), 0));
+    const { data: notes } = await db.from('notifications').select('body').eq('user_id', p.driver).eq('kind', 'payout_failed');
+    expect(notes!.map((n) => n.body)).toEqual([`Your payout of ${formatNaira(150000)} couldn't be completed. It's back in your balance.`]);
+
+    // The next payout run pays the driver again, with a new transferRef.
+    const { data: due } = await db.rpc('due_payouts');
+    expect((due as Array<{ driver_id: string }>).map((d) => d.driver_id)).toContain(p.driver);
+    const sent: string[] = [];
+    on('POST', '/transferrecipient', () => ok({ recipient_code: 'RCP_again', type: 'nuban' }));
+    on('POST', '/transfer', (_u, init) => {
+      sent.push(JSON.parse(String(init.body)).reference);
+      return ok({ status: 'success', transfer_code: 'TRF_2' });
+    });
+    expect(await payoutDriver(deps, p.driver, 100000)).toEqual({ ok: true });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toBe(p.transferRef);
+    expect(await balance(p.driver, 'driver_available')).toBe(0);
+  });
+
+  it('transfer.failed for a paid payout is not reversed when Paystack still says success', async () => {
+    const p = await pendingPayout(150000);
+    on('GET', `/transfer/verify/${p.transferRef}`, () => ok({ status: 'success', reference: p.transferRef }));
+    await webhook({ event: 'transfer.success', data: { reference: p.transferRef } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await webhook({ event: 'transfer.failed', data: { reference: p.transferRef } })).status).toBe(200);
     expect((await payoutRow(p.payoutId)).status).toBe('paid');
-    expect(err.mock.calls.flat().join(' ')).toContain(p.transferRef);
+    expect(await balance(p.driver, 'driver_available')).toBe(0);
   });
 
   it('transfer.* for an unknown reference is 200 without a Paystack call', async () => {
@@ -255,6 +295,36 @@ describe('Paystack webhook', () => {
     on('GET', '/refund', () => ok([{ id: 9, amount: 50000, status: 'failed', createdAt: NOW.toISOString() }]));
     expect((await webhook({ event: 'refund.failed', data: { transaction_reference: r.reference, amount: 50000 } })).status).toBe(200);
     expect((await refundRow(r.refundRef)).status).toBe('failed');
+  });
+
+  it('refund.failed after a recorded success puts refund_payable back once; the refunds job then retries', async () => {
+    const r = await claimedRefund(50000, NOW);
+    let status = 'processed';
+    on('GET', '/refund', () => ok([{ id: 3018284, amount: 50000, status, createdAt: new Date(NOW.getTime() + 5000).toISOString() }]));
+    await webhook({ event: 'refund.processed', data: { transaction_reference: r.reference, amount: 50000, id: 3018284 } });
+    expect((await refundRow(r.refundRef)).status).toBe('succeeded');
+    expect(await owed(r.paymentId)).toBe(0);
+
+    status = 'failed';
+    const failed = { event: 'refund.failed', data: { status: 'failed', transaction_reference: r.reference, amount: 50000, id: 3018284 } };
+    const res = await Promise.all([webhook(failed), webhook(failed)]);
+    expect(res.map((x) => x.status)).toEqual([200, 200]);
+    expect((await webhook(failed)).status).toBe(200);
+    expect((await refundRow(r.refundRef)).status).toBe('failed');
+    expect(await owed(r.paymentId)).toBe(50000);
+    const { data: rows } = await db.from('ledger_entries').select('txn_id, debit_kobo, credit_kobo').eq('payment_id', r.paymentId);
+    expect(new Set(rows!.map((x) => x.txn_id)).size).toBe(3); // owed, refunded, one reversal
+    expect(rows!.reduce((a, x) => a + Number(x.debit_kobo), 0)).toBe(rows!.reduce((a, x) => a + Number(x.credit_kobo), 0));
+
+    // The refunds job retries it (an hour after the original claim), with a new refundRef.
+    const later = new Date(NOW.getTime() + 61 * 60_000);
+    const { data: due } = await db.rpc('due_refunds', { p_now: later.toISOString() });
+    expect(due as string[]).toContain(r.paymentId);
+    on('POST', '/refund', () => ok({ id: 3019000, status: 'pending', amount: 50000 }));
+    expect(await refundPayment(deps, r.paymentId, later)).toBe(50000);
+    expect(await owed(r.paymentId)).toBe(0);
+    const { data: all } = await db.from('refunds').select('status, attempts').eq('payment_id', r.paymentId).order('created_at');
+    expect(all).toEqual([{ status: 'failed', attempts: 1 }, { status: 'succeeded', attempts: 1 }]);
   });
 
   it('a refund event whose amount does not match the pending claim is ambiguous: nothing changes, no Paystack call', async () => {

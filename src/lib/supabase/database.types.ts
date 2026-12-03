@@ -2809,6 +2809,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      reverse_payout: {
+        Args: { p_now: string; p_payout: string; p_reason: string };
+        Returns: boolean;
+      };
+      reverse_refund: {
+        Args: { p_provider_ref: string; p_refund_ref: string };
+        Returns: boolean;
+      };
       search_trips: {
         Args: {
           p_company_only?: boolean;
