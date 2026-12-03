@@ -107,10 +107,20 @@ export async function buildRidesExport(
   db: SupabaseClient, userId: string | null, month: string | null, now: Date = new Date(),
 ): Promise<ExportResult> {
   if (!userId) return { ok: false, status: 403 };
+  // The same checks as requireCompanyAdmin (verified identity, active account), answered with 403 instead of a redirect.
+  const { data: profile } = await db.from('profiles').select('status, verification_status').eq('id', userId).maybeSingle();
+  if (profile?.status !== 'active' || profile.verification_status !== 'verified') return { ok: false, status: 403 };
   const m = await getMembership(db, userId);
   if (!m || m.role !== 'admin') return { ok: false, status: 403 };
   const useMonth = month ?? lagosMonth(now);
   if (!MONTH_RE.test(useMonth)) return { ok: false, status: 400 };
   const rows = await listCompanyRides(db, m.companyId, useMonth, now);
   return { ok: true, filename: exportFilename(m.companyName, useMonth), body: ridesCsv(rows) };
+}
+
+/** What the company owes on all its open invoices (SQL aggregate, not limited to the latest invoices). */
+export async function openInvoicesDueKobo(db: SupabaseClient, companyId: string): Promise<number> {
+  const { data, error } = await db.rpc('company_open_invoices_due', { p_company: companyId });
+  if (error) throw new Error(`openInvoicesDueKobo: ${error.message}`);
+  return Number(data ?? 0);
 }

@@ -9,7 +9,7 @@ import { quoteBooking } from '@/features/booking/quote';
 import { startBooking } from '@/features/booking/start-booking';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import {
-  buildRidesExport, companyMonthSummary, csvText, listCompanyRides, ridesCsv, subsidyUsageByStaff, type CompanyRide,
+  buildRidesExport, companyMonthSummary, openInvoicesDueKobo, csvText, listCompanyRides, ridesCsv, subsidyUsageByStaff, type CompanyRide,
 } from '@/features/companies/reports';
 import { FakeNotifier } from '@/features/notify/fake-notifier';
 import { deleteUserAndData } from '../../scripts/delete-user-core';
@@ -117,8 +117,9 @@ describe('company reports', () => {
   it('lists the month\'s company rides newest first, leaving out public trips and other months', async () => {
     const rows = await listCompanyRides(db, company, '2026-11', NOW);
     expect(rows).toHaveLength(3);
-    expect(rows.map((r) => r.bookingId)).toEqual([bookings.adaB, expect.any(String), expect.any(String)]);
-    expect(rows[0].date.getTime()).toBeGreaterThanOrEqual(rows[1].date.getTime());
+    expect(rows[0].bookingId).toBe(bookings.adaB);
+    const times = rows.map((r) => r.date.getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
     expect(rows.map((r) => r.bookingId)).not.toContain(bookings.adaPublic);
     expect(rows.map((r) => r.bookingId)).not.toContain(bookings.bolaDec);
     expect(rows[0]).toMatchObject({ staffName: 'Ada Obi', seatKobo: 65000, subsidyKobo: 30000, staffPaidKobo: 35000, status: 'confirmed' });
@@ -160,6 +161,25 @@ describe('company reports', () => {
   });
 });
 
+describe('open invoices due', () => {
+  it('sums every open invoice, not just the latest 24', async () => {
+    const co = (await db.from('companies').insert({ name: 'Many Invoices', billing_mode: 'invoice', monthly_fee_kobo: 0 }).select('id').single().throwOnError()).data!.id;
+    companies.push(co);
+    const rows = Array.from({ length: 30 }, (_, i) => {
+      const m = i % 12 + 1;
+      const month = `${2020 + Math.floor(i / 12)}-${String(m).padStart(2, '0')}`;
+      return {
+        company_id: co, month, fee_kobo: 100, subsidy_kobo: 0, total_kobo: 100, amount_due_kobo: 100,
+        status: i === 0 ? 'paid' : 'open', issued_at: NOW.toISOString(), due_at: NOW.toISOString(),
+      };
+    });
+    await db.from('company_invoices').insert(rows).throwOnError();
+    expect(await openInvoicesDueKobo(db, co)).toBe(29 * 100);
+    expect(await openInvoicesDueKobo(db, company)).toBe(0);
+    await db.from('company_invoices').delete().eq('company_id', co);
+  });
+});
+
 describe('ridesCsv', () => {
   const row = (over: Partial<CompanyRide>): CompanyRide => ({
     bookingId: 'b', staffName: 'Ada Obi', date: new Date('2026-11-20T05:45:00Z'), route: 'Gbagada → Marina',
@@ -193,6 +213,16 @@ describe('export route', () => {
   it('refuses non-admins, staff and signed-out visitors with 403', async () => {
     for (const u of [outsider, ada, null]) expect((await call(u)).status).toBe(403);
     expect((await buildRidesExport(db, ada, '2026-11', NOW)).ok).toBe(false);
+  });
+
+  it('refuses a company admin whose account is paused or removed, or not verified', async () => {
+    for (const patch of [{ status: 'paused' as const }, { status: 'removed' as const }, { status: 'active' as const, verification_status: 'unverified' as const }]) {
+      await db.from('profiles').update(patch).eq('id', planner).throwOnError();
+      expect((await call(planner)).status).toBe(403);
+      expect((await buildRidesExport(db, planner, '2026-11', NOW)).ok).toBe(false);
+    }
+    await db.from('profiles').update({ status: 'active', verification_status: 'verified' }).eq('id', planner).throwOnError();
+    expect((await call(planner)).status).toBe(200);
   });
 
   it('gives a company admin the CSV as an attachment named for the company and month', async () => {

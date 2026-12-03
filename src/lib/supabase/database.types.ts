@@ -2464,6 +2464,10 @@ export type Database = {
         Args: { p_company: string; p_now: string };
         Returns: number;
       };
+      company_open_invoices_due: {
+        Args: { p_company: string };
+        Returns: number;
+      };
       company_month_summary: {
         Args: { p_company: string; p_month: string; p_now: string };
         Returns: { rides: number; subsidy_kobo: number }[];
@@ -2477,7 +2481,7 @@ export type Database = {
       };
       company_usage_by_staff: {
         Args: { p_company: string; p_month: string; p_now: string };
-        Returns: { cap_kobo: number; rides: number; staff_id: string; staff_name: string; subsidy_kobo: number }[];
+        Returns: { cap_kobo: number | null; rides: number; staff_id: string; staff_name: string; subsidy_kobo: number }[];
       };
       company_subsidy_used: {
         Args: { p_company: string; p_month: string; p_user: string };

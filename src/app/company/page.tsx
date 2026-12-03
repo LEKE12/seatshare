@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { requireCompanyAdmin } from '@/features/companies/guards';
 import { getMembership } from '@/features/companies/queries';
-import { getBillingSummary } from '@/features/companies/billing';
-import { companyMonthSummary } from '@/features/companies/reports';
+import { companyMonthSummary, openInvoicesDueKobo } from '@/features/companies/reports';
 import { lagosMonth, monthLabel } from '@/lib/time/lagos';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
@@ -18,17 +17,19 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
   const db = createAdminSupabase();
   const now = new Date();
   const month = lagosMonth(now);
-  const [membership, { data: c }, { count: staff }, { count: pending }, billing, summary] = await Promise.all([
+  const [membership, { data: c }, { count: staff }, { count: pending }, { count: openCount }, { data: available }, amountDue, summary] = await Promise.all([
     getMembership(db, userId),
-    db.from('companies').select('invite_code, invite_code_enabled, email_domains, billing_mode').eq('id', companyId).single(),
+    db.from('companies').select('invite_code, invite_code_enabled, email_domains, billing_mode, monthly_fee_kobo').eq('id', companyId).single(),
     db.from('company_members').select('user_id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'active'),
     db.from('company_invites').select('token_hash', { count: 'exact', head: true })
       .eq('company_id', companyId).is('accepted_at', null).gt('expires_at', now.toISOString()),
-    getBillingSummary(db, companyId, now),
+    db.from('company_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'open'),
+    db.rpc('company_prepaid_available_at', { p_company: companyId, p_now: now.toISOString() }),
+    openInvoicesDueKobo(db, companyId),
     companyMonthSummary(db, companyId, month, now),
   ]);
-  const openInvoices = billing.invoices.filter((i) => i.status === 'open');
-  const amountDue = openInvoices.reduce((a, i) => a + i.amountDueKobo, 0);
+  const prepaid = c?.billing_mode === 'prepaid';
+  const availableKobo = Math.max(0, Number(available ?? 0));
   const done = companyMessageForCode(sp.done);
   const error = companyMessageForCode(sp.e);
   const on = c?.invite_code_enabled ?? false;
@@ -43,10 +44,10 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
           <div><dt className="text-muted">Staff</dt><dd className="text-lg font-bold">{staff ?? 0}</dd></div>
           <div><dt className="text-muted">Rides</dt><dd className="text-lg font-bold">{summary.rides}</dd></div>
           <div><dt className="text-muted">Company pays</dt><dd className="text-lg font-bold">{formatNaira(summary.subsidyKobo)}</dd></div>
-          <div><dt className="text-muted">Monthly fee</dt><dd className="text-lg font-bold">{formatNaira(billing.feeKobo)}</dd></div>
+          <div><dt className="text-muted">Monthly fee</dt><dd className="text-lg font-bold">{formatNaira(Number(c?.monthly_fee_kobo ?? 0))}</dd></div>
           <div className="col-span-2 border-t border-line pt-2">
-            <dt className="text-muted">{billing.billingMode === 'prepaid' ? 'Ride balance' : 'Amount due'}</dt>
-            <dd className="text-lg font-bold">{formatNaira(billing.billingMode === 'prepaid' ? Math.max(0, billing.availableKobo) : amountDue)}</dd>
+            <dt className="text-muted">{prepaid ? 'Ride balance' : 'Amount due'}</dt>
+            <dd className="text-lg font-bold">{formatNaira(prepaid ? availableKobo : amountDue)}</dd>
           </div>
         </dl>
       </Card>
@@ -74,9 +75,9 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
         <Link href="/company/billing" className="flex items-center justify-between gap-3 px-4 py-3.5 text-[15px] font-semibold">
           <span>Billing</span>
           <span className="flex items-center gap-2">
-            {c?.billing_mode === 'prepaid'
-              ? <Chip tone="brand">{formatNaira(Math.max(0, billing.availableKobo))} balance</Chip>
-              : <Chip tone={openInvoices.length > 0 ? 'accent' : 'muted'}>{openInvoices.length} to pay</Chip>}
+            {prepaid
+              ? <Chip tone="brand">{formatNaira(availableKobo)} balance</Chip>
+              : <Chip tone={(openCount ?? 0) > 0 ? 'accent' : 'muted'}>{openCount ?? 0} to pay</Chip>}
             <span aria-hidden="true" className="text-muted">›</span>
           </span>
         </Link>

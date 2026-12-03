@@ -1,5 +1,5 @@
 begin;
-select plan(104);
+select plan(105);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -52,6 +52,9 @@ select ok(not has_function_privilege('anon', 'public.company_rides_report(uuid, 
 select ok(not has_function_privilege('anon', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute'), 'company_usage_by_staff is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_open_invoices_due(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_open_invoices_due(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.company_open_invoices_due(uuid)', 'execute'), 'company_open_invoices_due is service_role only');
 select ok(not has_function_privilege('anon', 'public.company_month_summary(uuid, text, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.company_month_summary(uuid, text, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.company_month_summary(uuid, text, timestamptz)', 'execute'), 'company_month_summary is service_role only');
