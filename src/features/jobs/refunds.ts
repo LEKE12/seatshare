@@ -3,24 +3,30 @@ import { notify } from "@/features/notify/notify";
 import { formatNaira } from "@/lib/money";
 import type { Job, JobDeps } from "./run";
 
-/** A pending refund or payout idle this long is re-driven with its original ref (the provider is idempotent per ref). */
+/**
+ * A pending refund or payout idle this long is re-driven with its original ref, after asking the provider whether the
+ * earlier attempt landed. After 5 attempts the row becomes failed_final and /admin/money shows it to staff.
+ */
 export const STALE_PENDING_MINUTES = 10;
 
+type Claim = { refundRef: string; paymentId: string; amount: number; reference: string; passengerId: string };
+
 /** Sends a claimed refund to the provider and finalises it. Returns the kobo refunded (0 on provider failure). */
-async function driveRefund(
-  deps: JobDeps,
-  c: { refundRef: string; paymentId: string; amount: number; reference: string; passengerId: string },
-): Promise<number> {
+async function driveRefund(deps: JobDeps, c: Claim): Promise<number> {
   const r = await deps.payments.refund({
     reference: c.reference,
     amountKobo: c.amount,
     refundRef: c.refundRef,
   });
-  const ok = r.status === "success";
+  return finaliseRefund(deps, c, r.status === "success", r.providerRef);
+}
+
+/** record_refund, then tells the passenger on success. Returns the kobo refunded (0 on failure). */
+async function finaliseRefund(deps: JobDeps, c: Claim, ok: boolean, providerRef: string | undefined): Promise<number> {
   const { error } = await deps.db.rpc("record_refund", {
     p_refund_ref: c.refundRef,
     p_ok: ok,
-    p_provider_ref: r.providerRef ?? null,
+    p_provider_ref: providerRef ?? null,
   });
   if (error) throw new Error(error.message);
   if (!ok) return 0;
@@ -66,7 +72,38 @@ export async function refundPayment(deps: JobDeps, paymentId: string, now: Date)
   return driveRefund(deps, { refundRef, paymentId, amount, ...info });
 }
 
-/** Re-drives pending refunds older than STALE_PENDING_MINUTES with the same refund_ref. */
+/**
+ * Re-drives one claimed stale refund. The provider is asked first whether the earlier attempt landed: success or failed
+ * is recorded without a new call; pending gives the claim's attempt back and leaves the row for later; only not_found
+ * re-sends, with the same refund_ref. Returns the kobo refunded.
+ */
+async function redriveRefund(deps: JobDeps, c: Claim, claimedAt: Date): Promise<number> {
+  const found = await deps.payments.lookupRefund({
+    reference: c.reference,
+    refundRef: c.refundRef,
+    amountKobo: c.amount,
+    claimedAt,
+  });
+  switch (found.status) {
+    case "success":
+      return finaliseRefund(deps, c, true, found.providerRef);
+    case "pending": {
+      const { error } = await deps.db.rpc("release_refund_attempt", { p_refund_ref: c.refundRef });
+      if (error) throw new Error(error.message);
+      return 0;
+    }
+    case "failed": {
+      // The claim's attempt was this same failed try: give it back so record_refund counts it once.
+      const { error } = await deps.db.rpc("release_refund_attempt", { p_refund_ref: c.refundRef });
+      if (error) throw new Error(error.message);
+      return finaliseRefund(deps, c, false, found.providerRef);
+    }
+    case "not_found":
+      return driveRefund(deps, c);
+  }
+}
+
+/** Re-drives pending refunds older than STALE_PENDING_MINUTES. A row that fails its 5th re-drive becomes failed_final. */
 async function redrivePendingRefunds(deps: JobDeps, now: Date): Promise<number> {
   const { data, error } = await deps.db.rpc("claim_stale_refunds", {
     p_now: now.toISOString(),
@@ -74,18 +111,24 @@ async function redrivePendingRefunds(deps: JobDeps, now: Date): Promise<number> 
   });
   if (error) throw new Error(error.message);
   let n = 0;
-  for (const row of (data ?? []) as Array<{ refund_ref: string; payment_id: string; amount_kobo: number }>) {
+  for (const row of (data ?? []) as Array<{ refund_ref: string; payment_id: string; amount_kobo: number; claimed_at: string }>) {
     try {
       const info = await paymentInfo(deps, row.payment_id);
-      const done = await driveRefund(deps, {
-        refundRef: row.refund_ref,
-        paymentId: row.payment_id,
-        amount: Number(row.amount_kobo),
-        ...info,
-      });
+      const done = await redriveRefund(
+        deps,
+        { refundRef: row.refund_ref, paymentId: row.payment_id, amount: Number(row.amount_kobo), ...info },
+        new Date(row.claimed_at),
+      );
       if (done > 0) n++;
     } catch (e) {
       console.error("refund re-drive failed for", row.refund_ref, e);
+      try {
+        const { data: status, error: fe } = await deps.db.rpc("fail_refund_attempt", { p_refund_ref: row.refund_ref });
+        if (fe) throw new Error(fe.message);
+        if (status === "failed_final") console.error("refund gave up after its last attempt; staff must resolve", row.refund_ref);
+      } catch (e2) {
+        console.error("refund attempt cap check failed for", row.refund_ref, e2);
+      }
     }
   }
   return n;

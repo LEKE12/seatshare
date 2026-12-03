@@ -30,13 +30,17 @@ export const expireRequestsJob: Job = {
         byKey.set(b.payment_id, g);
       }
       for (const g of byKey.values()) {
-        const refund = await refundedKobo(db, g.ids);
-        await notify({ db, notifier }, g.passenger, {
-          kind: "request_expired",
-          title: "Request expired",
-          body: `The driver did not answer in time. You'll get ${formatNaira(refund)} back.`,
-          url: "/bookings",
-        });
+        try {
+          const refund = await refundedKobo(db, g.ids);
+          await notify({ db, notifier }, g.passenger, {
+            kind: "request_expired",
+            title: "Request expired",
+            body: `The driver did not answer in time. You'll get ${formatNaira(refund)} back.`,
+            url: "/bookings",
+          });
+        } catch (e) {
+          console.error("request_expired notification failed for", g.passenger, e);
+        }
       }
     } catch (e) {
       console.error("expire-requests notification failed:", e);

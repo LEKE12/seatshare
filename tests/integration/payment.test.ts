@@ -273,6 +273,8 @@ describe('confirmPayment', () => {
       verifyCharge: async () => ({ status: 'not_found' }),
       refund: async () => ({ status: 'failed' }),
       transfer: async () => ({ status: 'failed' }),
+      lookupRefund: async () => ({ status: 'not_found' }),
+      lookupTransfer: async () => ({ status: 'not_found' }),
     };
     const r = await startBooking({ db, payments: broken, now: () => NOW }, a, { ...req(inst.id), expectedTotalKobo: q.totalKobo });
     expect(r).toEqual({ ok: false, message: 'Something went wrong, please try again.' });

@@ -20,7 +20,8 @@ const NOT_PAYABLE = "This driver has nothing payable right now.";
  * Pays a driver's whole positive available balance (≥ minKobo) to their verified bank account.
  * start_payout claims the money under a driver lock (one pending payout per driver), the provider transfer runs
  * outside the DB transaction, then finish_payout settles it. Every attempt uses a fresh transfer_ref; a failed payout is
- * never re-finished. If the provider call throws, the payout stays 'pending' (money stays in transit) for an admin to see.
+ * never re-finished. If the provider call throws, the payout stays 'pending' (money stays in transit) and
+ * redrivePendingPayouts retries it after asking the provider whether it landed.
  */
 export async function payoutDriver(
   deps: PayoutDeps,
@@ -77,15 +78,13 @@ export async function payoutDriver(
 
 type Bank = { bank_code: string; bank_account_number: string; bank_account_name: string };
 
+type Claim = { payoutId: string; driverId: string; amount: number; transferRef: string; bank: Bank };
+
 /**
  * Sends a claimed payout to the provider (idempotent per transferRef) and settles it with finish_payout.
  * If anything throws, the payout stays 'pending' and redrivePendingPayouts retries it with the same ref.
  */
-async function driveTransfer(
-  deps: PayoutDeps,
-  p: { payoutId: string; driverId: string; amount: number; transferRef: string; bank: Bank },
-  now: Date,
-): Promise<PayoutOutcome> {
+async function driveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<PayoutOutcome> {
   const r = await deps.payments.transfer({
     amountKobo: p.amount,
     bankCode: p.bank.bank_code,
@@ -93,11 +92,21 @@ async function driveTransfer(
     accountName: p.bank.bank_account_name,
     transferRef: p.transferRef,
   });
-  const ok = r.status === "success";
+  return settleTransfer(deps, p, r.status === "success", r.reason, now);
+}
+
+/** finish_payout, then tells the driver. */
+async function settleTransfer(
+  deps: PayoutDeps,
+  p: Claim,
+  ok: boolean,
+  reason: string | undefined,
+  now: Date,
+): Promise<PayoutOutcome> {
   const { error: fe } = await deps.db.rpc("finish_payout", {
     p_payout: p.payoutId,
     p_ok: ok,
-    p_reason: ok ? null : (r.reason ?? "Transfer failed"),
+    p_reason: ok ? null : (reason ?? "Transfer failed"),
     p_now: now.toISOString(),
   });
   if (fe) throw new Error(fe.message);
@@ -112,7 +121,7 @@ async function driveTransfer(
     } catch (e) {
       console.error("payout_failed notification failed:", e);
     }
-    return { ok: false, message: r.reason ?? "Transfer failed" };
+    return { ok: false, message: reason ?? "Transfer failed" };
   }
   try {
     await notify(deps, p.driverId, {
@@ -127,7 +136,34 @@ async function driveTransfer(
   return { ok: true };
 }
 
-/** Re-drives pending payouts idle for staleMinutes, with the original transfer_ref. Returns payouts that completed. */
+const STILL_PENDING = "The bank transfer is still processing.";
+
+/**
+ * Re-drives one claimed stale payout. The provider is asked first whether the earlier transfer landed: success or failed
+ * is settled without a new call; pending gives the claim's attempt back and leaves the payout for later; only
+ * not_found re-sends, with the same transfer_ref.
+ */
+async function redriveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<PayoutOutcome> {
+  const found = await deps.payments.lookupTransfer(p.transferRef);
+  switch (found.status) {
+    case "success":
+      return settleTransfer(deps, p, true, undefined, now);
+    case "failed":
+      return settleTransfer(deps, p, false, found.reason, now);
+    case "pending": {
+      const { error } = await deps.db.rpc("release_payout_attempt", { p_payout: p.payoutId });
+      if (error) throw new Error(error.message);
+      return { ok: false, message: STILL_PENDING };
+    }
+    case "not_found":
+      return driveTransfer(deps, p, now);
+  }
+}
+
+/**
+ * Re-drives pending payouts idle for staleMinutes, with the original transfer_ref. Returns payouts that completed.
+ * A payout that fails its 5th re-drive becomes failed_final (money stays in transit) for staff to resolve.
+ */
 export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMinutes: number): Promise<number> {
   const { data, error } = await deps.db.rpc("claim_stale_payouts", {
     p_now: now.toISOString(),
@@ -139,7 +175,7 @@ export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMi
     try {
       if (!row.bank_code || !row.bank_account_number || !row.bank_account_name) throw new Error("stored bank details missing");
       const bank: Bank = { bank_code: row.bank_code, bank_account_number: row.bank_account_number, bank_account_name: row.bank_account_name };
-      const r = await driveTransfer(
+      const r = await redriveTransfer(
         deps,
         { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref, bank },
         now,
@@ -147,6 +183,16 @@ export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMi
       if (r.ok) n++;
     } catch (e) {
       console.error("payout re-drive failed for", row.transfer_ref, e);
+      try {
+        const { data: status, error: fe } = await deps.db.rpc("fail_payout_attempt", {
+          p_payout: row.payout_id,
+          p_now: now.toISOString(),
+        });
+        if (fe) throw new Error(fe.message);
+        if (status === "failed_final") console.error("payout gave up after its last attempt; staff must resolve", row.transfer_ref);
+      } catch (e2) {
+        console.error("payout attempt cap check failed for", row.transfer_ref, e2);
+      }
     }
   }
   return n;

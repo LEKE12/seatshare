@@ -10,7 +10,13 @@ export const autoEndJob: Job = {
     });
     if (error) throw new Error(error.message);
     const results = (data ?? []) as unknown as EndResult[];
-    for (const r of results) await notifyTripEnded({ db, notifier }, r);
+    for (const r of results) {
+      try {
+        await notifyTripEnded({ db, notifier }, r);
+      } catch (e) {
+        console.error("auto-end notification failed for instance", r.instance_id, e);
+      }
+    }
     return results.length;
   },
 };

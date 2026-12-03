@@ -1,4 +1,6 @@
 export type ChargeStatus = 'success' | 'failed' | 'pending';
+/** What the provider knows about an earlier refund or transfer. 'pending': still processing, do not re-send. */
+export type LookupStatus = 'success' | 'pending' | 'failed' | 'not_found';
 
 export interface PaymentProvider {
   readonly name: string;
@@ -19,4 +21,16 @@ export interface PaymentProvider {
     accountName: string;
     transferRef: string;
   }): Promise<{ status: 'success' | 'failed'; providerRef?: string; reason?: string }>;
+  /**
+   * Asks whether an earlier refund attempt landed. Called only when re-driving a stuck claim, never on the first send.
+   * The provider may not take our refundRef, so it can match on the payment reference, amount and claim time instead.
+   */
+  lookupRefund(input: {
+    reference: string;
+    refundRef: string;
+    amountKobo: number;
+    claimedAt: Date;
+  }): Promise<{ status: LookupStatus; providerRef?: string }>;
+  /** Asks whether an earlier transfer with this transferRef landed. Called only when re-driving a stuck payout. */
+  lookupTransfer(transferRef: string): Promise<{ status: LookupStatus; providerRef?: string; reason?: string }>;
 }

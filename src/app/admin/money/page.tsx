@@ -5,6 +5,7 @@ import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { displayName } from '@/features/chat/chat';
 import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { retryPayoutAction } from '@/features/settlement/actions';
+import { listNeedsAttention } from '@/features/settlement/needs-attention';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       </main>
     );
   }
-  const { totals, payouts, refunds, owedList, owedSummary, profiles, latest, now } = data;
+  const { totals, payouts, refunds, owedList, owedSummary, profiles, latest, attention, now } = data;
   const debit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.debit_kobo)]));
   const credit = new Map<string, number>(totals.map((r: Row) => [r.account, Number(r.credit_kobo)]));
   const totalDebit = [...debit.values()].reduce((a, b) => a + b, 0);
@@ -70,6 +71,30 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           <p className={stat}>{payouts.length >= 100 ? '100+' : payouts.length}</p>
         </Card>
       </section>
+
+      {attention.length > 0 && (
+        <section aria-labelledby="attention-heading">
+          <h2 id="attention-heading" className="text-lg font-semibold">Needs attention</h2>
+          <p className="mt-1 text-sm text-muted">
+            Automatic retries stopped after 5 attempts. Check each one with the payment provider before acting:
+            a refund is still owed to the passenger; a payout&apos;s money is still in transit.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {attention.map((a) => (
+              <Card as="li" key={a.id} className="flex items-start justify-between gap-2 text-sm">
+                <span className="min-w-0 break-words">
+                  <span className="mr-2"><Chip tone="accent">{a.kind === 'refund' ? 'Refund' : 'Payout'}</Chip></span>
+                  {a.kind === 'refund' ? 'Passenger' : 'Driver'} {a.name} · {when(a.createdAt)}
+                  <span className="block text-muted">
+                    Ref {a.reference}{a.paymentReference && ` · payment ${a.paymentReference}`}
+                  </span>
+                </span>
+                <span className="font-semibold">{formatNaira(a.amountKobo)}</span>
+              </Card>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2 className="text-lg font-semibold">Ledger</h2>
@@ -160,12 +185,13 @@ async function load(db: ReturnType<typeof createAdminSupabase>) {
     if (r.error) throw new Error(r.error.message);
     return (r.data ?? []) as T;
   };
-  const [totals, payouts, refunds, owedList, owedSummary] = await Promise.all([
+  const [totals, payouts, refunds, owedList, owedSummary, attention] = await Promise.all([
     db.rpc('ledger_totals').then(ok),
     db.from('payouts').select('id, driver_id, amount_kobo, status, failure_reason, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.from('refunds').select('id, payment_id, amount_kobo, status, created_at').in('status', ['pending', 'failed']).order('created_at', { ascending: false }).limit(100).then(ok),
     db.rpc('refunds_owed').then(ok),
     db.rpc('refunds_owed_summary').then(ok),
+    listNeedsAttention(db),
   ]);
   const driverIds = [...new Set(payouts.map((p) => p.driver_id as string))];
   const profiles = driverIds.length ? ok(await db.from('profiles').select('id, first_name, last_name').in('id', driverIds)) : [];
@@ -175,5 +201,5 @@ async function load(db: ReturnType<typeof createAdminSupabase>) {
     const all = ok(await db.from('payouts').select('id, driver_id').in('driver_id', driverIds).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000));
     for (const p of all) if (!latest.has(p.driver_id as string)) latest.set(p.driver_id as string, p.id as string);
   }
-  return { totals, payouts, refunds, owedList, owedSummary: owedSummary[0] ?? { payments_owed: 0, total_kobo: 0 }, profiles, latest, now: Date.now() };
+  return { totals, payouts, refunds, owedList, owedSummary: owedSummary[0] ?? { payments_owed: 0, total_kobo: 0 }, profiles, latest, attention, now: Date.now() };
 }
