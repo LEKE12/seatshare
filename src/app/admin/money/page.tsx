@@ -76,20 +76,32 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         <section aria-labelledby="attention-heading">
           <h2 id="attention-heading" className="text-lg font-semibold">Needs attention</h2>
           <p className="mt-1 text-sm text-muted">
-            Automatic retries stopped after 5 attempts. Check each one with the payment provider before acting:
-            a refund is still owed to the passenger; a payout&apos;s money is still in transit.
+            Automatic retries stopped. Check each one with the payment provider before acting:
+            a refund is still owed to the passenger; a payout&apos;s money is still in transit; a bouncing payout&apos;s
+            money is back in the driver&apos;s balance.
           </p>
           <ul className="mt-2 space-y-2">
             {attention.map((a) => (
-              <Card as="li" key={a.id} className="flex items-start justify-between gap-2 text-sm">
+              <Card as="li" key={`${a.kind}-${a.id}`} className="flex items-start justify-between gap-2 text-sm">
                 <span className="min-w-0 break-words">
                   <span className="mr-2"><Chip tone="accent">{a.kind === 'refund' ? 'Refund' : 'Payout'}</Chip></span>
                   {a.kind === 'refund' ? 'Passenger' : 'Driver'} {a.name} · {when(a.createdAt)}
+                  {a.kind === 'payout_bounce' && (
+                    <span className="block font-medium">Payout keeps bouncing — check bank details ({a.attempts} reversals in 7 days)</span>
+                  )}
                   <span className="block text-muted">
                     Ref {a.reference}{a.paymentReference && ` · payment ${a.paymentReference}`}
                   </span>
                 </span>
-                <span className="font-semibold">{formatNaira(a.amountKobo)}</span>
+                <span className="flex flex-col items-end gap-2">
+                  <span className="font-semibold">{formatNaira(a.amountKobo)}</span>
+                  {a.kind === 'payout_bounce' && a.driverId && (
+                    <form action={retryPayoutAction}>
+                      <input type="hidden" name="driver" value={a.driverId} />
+                      <Button type="submit" variant="outline" className="!px-3 !py-2">Retry</Button>
+                    </form>
+                  )}
+                </span>
               </Card>
             ))}
           </ul>
@@ -135,7 +147,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold">Pending and failed payouts</h2>
+        <h2 className="text-lg font-semibold">Pending, failed and reversed payouts</h2>
         {payouts.length === 0 ? <p className="mt-1 text-sm text-muted">None.</p> : (
           <ul className="mt-2 space-y-2">
             {payouts.map((p) => (

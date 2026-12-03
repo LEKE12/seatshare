@@ -42,10 +42,82 @@ create trigger driver_applications_clear_paystack_recipient
 alter table public.payouts drop constraint payouts_status_check,
   add constraint payouts_status_check check (status in ('pending', 'paid', 'failed', 'failed_final', 'reversed'));
 
+-- ---------- bouncing payouts ----------
+-- A payout Paystack accepts and then reverses is re-paid by the next run. Two reversals within 7 days to the driver's
+-- current bank details block automatic payouts (a closed or wrong account would otherwise loop, costing a fee each
+-- time) until the driver changes their bank details (the reversed payouts then no longer match) or an admin retries
+-- (payout_bounce_cleared_at: only reversals after it count).
+alter table public.driver_applications add column payout_bounce_cleared_at timestamptz;
+
+-- Reversed payouts that count toward the block at p_now.
+create function public.payout_bounce_count(p_driver uuid, p_now timestamptz) returns int
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int
+  from public.payouts p
+  join public.driver_applications da on da.user_id = p.driver_id
+  where p.driver_id = p_driver and p.status = 'reversed'
+    and p.completed_at > p_now - interval '7 days' and p.completed_at <= p_now
+    and p.completed_at > coalesce(da.payout_bounce_cleared_at, '-infinity'::timestamptz)
+    and p.bank_code is not distinct from da.bank_code
+    and p.bank_account_number is not distinct from da.bank_account_number;
+$$;
+revoke all on function public.payout_bounce_count(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.payout_bounce_count(uuid, timestamptz) to service_role;
+
+create function public.payout_bounce_blocked(p_driver uuid, p_now timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.payout_bounce_count(p_driver, p_now) >= 2;
+$$;
+revoke all on function public.payout_bounce_blocked(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.payout_bounce_blocked(uuid, timestamptz) to service_role;
+
+-- Admin retry: earlier reversals stop counting toward the block.
+create function public.clear_payout_bounce(p_driver uuid, p_now timestamptz) returns void
+language sql security definer set search_path = '' as $$
+  update public.driver_applications set payout_bounce_cleared_at = p_now where user_id = p_driver;
+$$;
+revoke all on function public.clear_payout_bounce(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.clear_payout_bounce(uuid, timestamptz) to service_role;
+
+-- Drivers blocked at p_now, with their latest reversed payout, for /admin/money "Needs attention".
+create function public.bounced_payout_drivers(p_now timestamptz)
+returns table (driver_id uuid, payout_id uuid, transfer_ref text, amount_kobo bigint, reversed_at timestamptz, reversals int)
+language sql stable security definer set search_path = '' as $$
+  select distinct on (p.driver_id) p.driver_id, p.id, p.transfer_ref, p.amount_kobo, p.completed_at,
+         public.payout_bounce_count(p.driver_id, p_now)
+  from public.payouts p
+  where p.status = 'reversed' and p.completed_at > p_now - interval '7 days' and p.completed_at <= p_now
+    and public.payout_bounce_blocked(p.driver_id, p_now)
+  order by p.driver_id, p.completed_at desc, p.id desc;
+$$;
+revoke all on function public.bounced_payout_drivers(timestamptz) from public, anon, authenticated;
+grant execute on function public.bounced_payout_drivers(timestamptz) to service_role;
+
+-- due_payouts (latest body: 20261220000010_settlement.sql) gains p_now and skips bounce-blocked drivers.
+drop function public.due_payouts();
+create function public.due_payouts(p_now timestamptz) returns table (driver_id uuid, balance_kobo bigint)
+language sql stable security definer set search_path = '' as $$
+  select l.driver_id, sum(l.credit_kobo - l.debit_kobo)::bigint
+  from public.ledger_entries l
+  cross join public.policy_settings p
+  where p.id = 1 and l.account = 'driver_available' and l.driver_id is not null
+    and exists (select 1 from public.driver_applications da where da.user_id = l.driver_id and da.bank_verified_at is not null)
+    and not exists (select 1 from public.payouts x where x.driver_id = l.driver_id and x.status = 'pending')
+    and (select y.status from public.payouts y where y.driver_id = l.driver_id order by y.created_at desc, y.id desc limit 1)
+        is distinct from 'failed'
+    and not public.payout_bounce_blocked(l.driver_id, p_now)
+  group by l.driver_id, p.payout_min_kobo
+  having sum(l.credit_kobo - l.debit_kobo) >= p.payout_min_kobo
+  order by l.driver_id;
+$$;
+revoke all on function public.due_payouts(timestamptz) from public, anon, authenticated;
+grant execute on function public.due_payouts(timestamptz) to service_role;
+
 -- Undoes a paid payout: reverses start_payout (Dr driver_available / Cr transfers_in_transit) and finish_payout
 -- (Dr transfers_in_transit / Cr paystack_cash) in one balanced txn, so the amount is back in driver_available.
--- Idempotent: the row is locked and only a 'paid' payout is reversed. Returns true when this call reversed it.
-create function public.reverse_payout(p_payout uuid, p_reason text, p_now timestamptz) returns boolean
+-- Idempotent: the row is locked and only a 'paid' payout is reversed. Returns null when nothing was reversed,
+-- 'blocked' when this reversal is the one that blocks automatic payouts (the driver is told once), else 'reversed'.
+create function public.reverse_payout(p_payout uuid, p_reason text, p_now timestamptz) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   v_p record;
@@ -54,7 +126,7 @@ declare
   v_credits bigint;
 begin
   select * into v_p from public.payouts where id = p_payout for update;
-  if not found or v_p.status <> 'paid' then return false; end if;
+  if not found or v_p.status <> 'paid' then return null; end if;
   insert into public.ledger_entries (txn_id, account, driver_id, payout_id, debit_kobo, credit_kobo) values
     (v_txn, 'paystack_cash', v_p.driver_id, p_payout, v_p.amount_kobo, 0),
     (v_txn, 'transfers_in_transit', v_p.driver_id, p_payout, 0, v_p.amount_kobo),
@@ -66,7 +138,7 @@ begin
   update public.payouts
     set status = 'reversed', failure_reason = left(coalesce(p_reason, 'Transfer reversed'), 300), completed_at = p_now
     where id = p_payout;
-  return true;
+  return case when public.payout_bounce_count(v_p.driver_id, p_now) = 2 then 'blocked' else 'reversed' end;
 end;
 $$;
 revoke all on function public.reverse_payout(uuid, text, timestamptz) from public, anon, authenticated;

@@ -23,7 +23,13 @@ async function driveRefund(deps: JobDeps, c: Claim): Promise<number> {
     refundRef: c.refundRef,
   });
   if (r.status === "pending") return 0;
-  return finaliseRefund(deps, c, r.status === "success", r.providerRef);
+  try {
+    return await finaliseRefund(deps, c, r.status === "success", r.providerRef);
+  } catch (e) {
+    // A webhook finalised this refund while the refund call was in flight.
+    if (e instanceof Error && /NOT_PENDING/.test(e.message)) return 0;
+    throw e;
+  }
 }
 
 /** record_refund, then tells the passenger on success. Returns the kobo refunded (0 on failure). */

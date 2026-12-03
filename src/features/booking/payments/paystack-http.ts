@@ -1,3 +1,5 @@
+import 'server-only';
+
 /** Shared Paystack HTTP client. Server-side only: it carries the secret key. */
 export const PAYSTACK_BASE_URL = 'https://api.paystack.co';
 export const PAYSTACK_TIMEOUT_MS = 15_000;
@@ -59,6 +61,11 @@ export function succeeded(r: PaystackReply): r is { http: number; body: Envelope
 /** True for a definite rejection (4xx). A 5xx, a timeout or a malformed body is an unknown outcome instead. */
 export function rejected(r: PaystackReply): boolean {
   return r.http !== null && r.http >= 400 && r.http < 500;
+}
+
+/** Paystack's "no such thing" answer: a 404, or a 400 whose message matches (verify endpoints answer 400 "... not found"). */
+export function notFound(r: PaystackReply, message: RegExp = /not found/i): boolean {
+  return r.http === 404 || (r.http === 400 && message.test(r.body?.message ?? ''));
 }
 
 export const asRecord = (v: unknown): Record<string, unknown> | null =>

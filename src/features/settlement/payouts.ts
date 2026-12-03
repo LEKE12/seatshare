@@ -96,7 +96,14 @@ async function driveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<Pay
   });
   // Outcome unknown: the payout stays pending (money in transit) until the stale re-drive asks lookupTransfer.
   if (r.status === "pending") return { ok: false, message: STILL_PENDING };
-  return settleTransfer(deps, p, r.status === "success", r.reason, now);
+  try {
+    return await settleTransfer(deps, p, r.status === "success", r.reason, now);
+  } catch (e) {
+    if (!(e instanceof Error && /NOT_PENDING/.test(e.message))) throw e;
+    // A webhook settled this payout while the transfer call was in flight: report what it recorded.
+    const { data } = await deps.db.from("payouts").select("status").eq("id", p.payoutId).maybeSingle();
+    return data?.status === "paid" ? { ok: true } : { ok: false, message: "Transfer failed" };
+  }
 }
 
 /** finish_payout, then tells the driver. */
@@ -143,7 +150,9 @@ export async function settleTransfer(
 /**
  * Paystack failed or reversed a payout we recorded as paid: reverse_payout puts the money back in driver_available
  * (once: it locks the row and only reverses a 'paid' payout) and marks it 'reversed', so the next payout run pays it
- * again with a new transfer_ref. Only the call that reversed it tells the driver. Returns whether this call reversed it.
+ * again with a new transfer_ref, unless this is the 2nd reversal in 7 days to the same bank details, which blocks
+ * automatic payouts until the bank details change or an admin retries. Only the call that reversed it tells the
+ * driver. Returns whether this call reversed it.
  */
 export async function reversePayout(
   deps: Pick<PayoutDeps, "db" | "notifier">,
@@ -157,14 +166,22 @@ export async function reversePayout(
     p_now: now.toISOString(),
   });
   if (error) throw new Error(error.message);
-  if (data !== true) return false;
+  if (data !== "reversed" && data !== "blocked") return false;
   try {
-    await notify(deps, p.driverId, {
-      kind: "payout_failed",
-      title: "Payout not completed",
-      body: `Your payout of ${formatNaira(p.amount)} couldn't be completed. It's back in your balance.`,
-      url: "/drive/earnings",
-    });
+    // The reversal that blocks automatic payouts (2nd in 7 days) asks the driver to fix their bank details, once.
+    await notify(deps, p.driverId, data === "blocked"
+      ? {
+          kind: "payout_failed",
+          title: "Check your bank details",
+          body: "We couldn't pay into your bank account. Please check your bank details in your profile.",
+          url: "/driver/apply#bank",
+        }
+      : {
+          kind: "payout_failed",
+          title: "Payout not completed",
+          body: `Your payout of ${formatNaira(p.amount)} couldn't be completed. It's back in your balance.`,
+          url: "/drive/earnings",
+        });
   } catch (e) {
     console.error("payout reversal notification failed:", e);
   }
@@ -231,11 +248,15 @@ export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMi
   return n;
 }
 
-/** Admin retry of a failed payout: starts a NEW payout (new ref) for that driver. Refused unless the driver's latest payout failed. */
+/**
+ * Admin retry: starts a NEW payout (new ref) for that driver. Allowed when the driver's latest payout failed, or when
+ * bouncing payouts blocked automatic payouts (the retry clears that block).
+ */
 export async function retryPayout(
   deps: PayoutDeps,
   driverId: string,
 ): Promise<PayoutOutcome> {
+  const now = (deps.now ?? (() => new Date()))();
   const { data: last, error } = await deps.db
     .from("payouts")
     .select("status")
@@ -245,8 +266,18 @@ export async function retryPayout(
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!last || last.status !== "failed")
+  const { data: bouncing, error: be } = await deps.db.rpc("payout_bounce_blocked", {
+    p_driver: driverId,
+    p_now: now.toISOString(),
+  });
+  if (be) throw new Error(be.message);
+  if (!last || (last.status !== "failed" && bouncing !== true))
     return { ok: false, message: "That payout can't be retried." };
+  if (bouncing === true) {
+    // Staff checked the bank details: earlier reversals stop counting and automatic payouts resume.
+    const { error: ce } = await deps.db.rpc("clear_payout_bounce", { p_driver: driverId, p_now: now.toISOString() });
+    if (ce) throw new Error(ce.message);
+  }
   const { data: pol, error: pe } = await deps.db
     .from("policy_settings")
     .select("payout_min_kobo")

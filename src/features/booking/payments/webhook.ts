@@ -68,6 +68,10 @@ async function onTransfer(deps: Deps, event: string, transferRef: string): Promi
   if (p.status !== 'pending') {
     // An accepted transfer is recorded as paid at once; Paystack can still fail or reverse it later.
     if (p.status === 'paid' && event !== 'transfer.success') await reversePaid(deps, p, transferRef);
+    // The one signal that a payout we recorded as failed did land: an admin retry would pay the driver twice.
+    if ((p.status === 'failed' || p.status === 'failed_final') && event === 'transfer.success') {
+      console.error(`paystack transfer.success for ${p.status} payout ${transferRef}: staff must reconcile before any retry`);
+    }
     return;
   }
   const found = await deps.payments.lookupTransfer(transferRef);
@@ -121,6 +125,21 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
   const { data: pay, error } = await db.from('payments').select('id, passenger_id').eq('reference', reference).maybeSingle();
   if (error) throw new Error(error.message);
   if (!pay) return;
+  // A refund.failed naming (by Paystack id) a refund we recorded as succeeded is about that refund, whatever is pending.
+  const paystackId = data.id === undefined || data.id === null || data.id === '' ? null : String(data.id);
+  if (event === 'refund.failed' && paystackId) {
+    const { data: done, error: de } = await db
+      .from('refunds')
+      .select('refund_ref, amount_kobo, created_at, provider_ref')
+      .eq('payment_id', pay.id)
+      .eq('status', 'succeeded')
+      .eq('provider_ref', paystackId);
+    if (de) throw new Error(de.message);
+    if (done && done.length === 1) {
+      await reverseOne(deps, reference, done[0]);
+      return;
+    }
+  }
   const { data: claims, error: ce } = await db
     .from('refunds')
     .select('refund_ref, amount_kobo, created_at')
@@ -179,7 +198,15 @@ async function reverseSucceeded(
     if (candidates.length > 1) console.error(`paystack refund.failed for payment ${reference} is ambiguous: staff must reconcile`);
     return;
   }
-  const [r] = candidates;
+  await reverseOne(deps, reference, candidates[0]);
+}
+
+/** Reverses one succeeded refund once the provider's refund list confirms it failed; otherwise logs for staff. */
+async function reverseOne(
+  deps: Deps,
+  reference: string,
+  r: { refund_ref: unknown; amount_kobo: unknown; created_at: unknown },
+): Promise<void> {
   const found = await deps.payments.lookupRefund({
     reference,
     refundRef: r.refund_ref as string,

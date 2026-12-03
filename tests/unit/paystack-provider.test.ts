@@ -87,6 +87,19 @@ describe('initializeCharge', () => {
     });
   });
 
+  it("uses the user's email when the lookup finds one, else the placeholder", async () => {
+    const emails = new Map([['u-with-email', 'ada@example.com']]);
+    const p = new PaystackPaymentProvider({ secretKey: SECRET, recipients: memoryCache(), emailFor: async (id) => emails.get(id) ?? null });
+    reply(() => json(fixture('initialize')), () => json(fixture('initialize')), () => json(fixture('initialize')));
+    await p.initializeCharge({ reference: 'ss_a', amountKobo: 100, passengerId: 'u-with-email', callbackUrl: 'http://x/y' });
+    await p.initializeCharge({ reference: 'ss_b', amountKobo: 100, passengerId: '7f3a9c12-4b5e-4d6f-8a9b-0c1d2e3f4a5b', callbackUrl: 'http://x/y' });
+    const failing = new PaystackPaymentProvider({ secretKey: SECRET, recipients: memoryCache(), emailFor: async () => { throw new Error('db down'); } });
+    await failing.initializeCharge({ reference: 'ss_c', amountKobo: 100, passengerId: '7f3a9c12-4b5e-4d6f-8a9b-0c1d2e3f4a5b', callbackUrl: 'http://x/y' });
+    expect(calls.map((c) => (c.body as { email: string }).email)).toEqual([
+      'ada@example.com', 'p7f3a9c12-4b5@pay.seatshare.ng', 'p7f3a9c12-4b5@pay.seatshare.ng',
+    ]);
+  });
+
   it('every request has a 15 s timeout', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     reply(() => json(fixture('initialize')));
@@ -118,9 +131,15 @@ describe('verifyCharge', () => {
     expectAuthed(calls[0]);
   });
 
-  it('a 404 maps to not_found', async () => {
-    reply(() => json(fixture('verify-not-found'), 404));
+  it('a 404, or a Paystack 400 "not found", maps to not_found; another 400 does not', async () => {
+    reply(
+      () => json(fixture('verify-not-found'), 404),
+      () => json(fixture('verify-not-found'), 400),
+      () => json({ status: false, message: 'Invalid key' }, 400),
+    );
     expect(await provider().verifyCharge('ss_missing')).toEqual({ status: 'not_found' });
+    expect(await provider().verifyCharge('ss_missing')).toEqual({ status: 'not_found' });
+    expect(await provider().verifyCharge('ss_missing')).toEqual({ status: 'pending', amountKobo: 0 });
   });
 
   it('a 500, a timeout, a network error or a malformed body maps to pending without throwing', async () => {
@@ -184,17 +203,22 @@ describe('refund', () => {
 });
 
 describe('lookupRefund', () => {
-  // refund-list.json: a processed ₦500 from yesterday, a pending ₦500 today at 10:00:05, a processed ₦200 today.
+  // refund-list.json: a processed ₦500 from yesterday, a pending ₦500 today at 10:00:05, a processed ₦200 today,
+  // all on transaction 4099260516 (verify-success.json's id).
   const claimedAt = new Date('2026-12-02T10:00:00Z');
   const look = (amountKobo = 50000, at = claimedAt) =>
     provider().lookupRefund({ reference: 'ss_0123456789abcdef01234567', refundRef: 'rf_1', amountKobo, claimedAt: at });
+  /** The transaction lookup, then the refund list. */
+  const listReply = (list: unknown = fixture('refund-list')) => reply(() => json(fixture('verify-success')), () => json(list));
 
-  it('lists by transaction reference and matches amount + created after the claim (minus 1 min)', async () => {
-    reply(() => json(fixture('refund-list')));
+  it('resolves the transaction, lists by reference, and matches amount + created after the claim (minus 1 min)', async () => {
+    listReply();
     expect(await look()).toEqual({ status: 'pending', providerRef: '3018284' });
-    expect(calls[0].method).toBe('GET');
-    expect(calls[0].url).toBe('https://api.paystack.co/refund?transaction=ss_0123456789abcdef01234567');
-    expectAuthed(calls[0]);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'GET https://api.paystack.co/transaction/verify/ss_0123456789abcdef01234567',
+      'GET https://api.paystack.co/refund?transaction=ss_0123456789abcdef01234567',
+    ]);
+    calls.forEach(expectAuthed);
   });
 
   it.each([
@@ -205,25 +229,52 @@ describe('lookupRefund', () => {
   ])('a matching %s refund maps to %s', async (status, expected) => {
     const list = fixture('refund-list') as { data: Array<Record<string, unknown>> };
     list.data[1].status = status;
-    reply(() => json(list));
+    listReply(list);
     expect((await look()).status).toBe(expected);
   });
 
+  it('a same-amount refund for another transaction never matches (even if the list ignores the filter)', async () => {
+    const other = (transaction: unknown) => ({
+      status: true,
+      message: 'Refunds retrieved',
+      data: [{ id: 1, amount: 50000, status: 'processed', createdAt: '2026-12-02T10:00:05.000Z', transaction }],
+    });
+    listReply(other(5550001));
+    expect(await look()).toEqual({ status: 'not_found' });
+    listReply(other({ id: 5550001, reference: 'ss_someone_else' }));
+    expect(await look()).toEqual({ status: 'not_found' });
+    listReply(other(undefined));
+    expect(await look()).toEqual({ status: 'not_found' });
+    // Tied by the transaction object's reference, or by transaction_reference, it does match.
+    listReply(other({ reference: 'ss_0123456789abcdef01234567' }));
+    expect((await look()).status).toBe('success');
+  });
+
   it('a refund created 59 s before the claim still matches; one 2 min before does not', async () => {
-    reply(() => json(fixture('refund-list')), () => json(fixture('refund-list')));
+    listReply();
     expect((await look(50000, new Date('2026-12-02T10:01:04Z'))).status).toBe('pending');
+    listReply();
     expect((await look(50000, new Date('2026-12-02T10:02:06Z'))).status).toBe('not_found');
   });
 
   it('no match (other amount, or an empty list) maps to not_found', async () => {
-    reply(() => json(fixture('refund-list')), () => json({ status: true, message: 'Refunds retrieved', data: [] }));
+    listReply();
     expect((await look(12345)).status).toBe('not_found');
+    listReply({ status: true, message: 'Refunds retrieved', data: [] });
     expect((await look()).status).toBe('not_found');
+  });
+
+  it('an unknown transaction (404 or 400 not found) has no refunds: not_found without listing', async () => {
+    reply(() => json(fixture('verify-not-found'), 400), () => json(fixture('verify-not-found'), 404));
+    expect(await look()).toEqual({ status: 'not_found' });
+    expect(await look()).toEqual({ status: 'not_found' });
+    expect(calls).toHaveLength(2);
   });
 
   it('a 500 or timeout throws a plain error so the job counts the attempt (never re-sends on an unknown answer)', async () => {
     reply(
       () => json({ status: false }, 500),
+      () => json(fixture('verify-success')),
       () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')),
     );
     for (let i = 0; i < 2; i++) {
@@ -275,6 +326,7 @@ describe('transfer', () => {
     ['queued', 'success'],
     ['failed', 'failed'],
     ['reversed', 'failed'],
+    ['something_new', 'pending'],
   ])('a %s transfer maps to %s', async (status, expected) => {
     const cache = memoryCache();
     await cache.set('058', '0123456789', 'RCP_cached');
@@ -340,8 +392,13 @@ describe('lookupTransfer', () => {
     expect((await provider().lookupTransfer(ref)).status).toBe(expected);
   });
 
-  it('a 404 maps to not_found; a 500 throws a plain error', async () => {
-    reply(() => json({ status: false, message: 'Transfer not found' }, 404), () => json({ status: false }, 500));
+  it('a 404 or a 400 "not found" maps to not_found; a 500 throws a plain error', async () => {
+    reply(
+      () => json({ status: false, message: 'Transfer not found' }, 404),
+      () => json({ status: false, message: 'Transfer not found' }, 400),
+      () => json({ status: false }, 500),
+    );
+    expect(await provider().lookupTransfer(ref)).toEqual({ status: 'not_found' });
     expect(await provider().lookupTransfer(ref)).toEqual({ status: 'not_found' });
     await expect(provider().lookupTransfer(ref)).rejects.toThrow(/Paystack/);
   });
@@ -357,8 +414,9 @@ describe('PaystackBankResolver', () => {
     expectAuthed(calls[0]);
   });
 
-  it('a 422 maps to not_found', async () => {
-    reply(() => json(fixture('resolve-422'), 422));
+  it('a 422, or a 400 "could not resolve", maps to not_found', async () => {
+    reply(() => json(fixture('resolve-422'), 422), () => json(fixture('resolve-422'), 400));
+    expect(await resolver().resolve('058', '0123456789')).toEqual({ ok: false, reason: 'not_found' });
     expect(await resolver().resolve('058', '0123456789')).toEqual({ ok: false, reason: 'not_found' });
   });
 

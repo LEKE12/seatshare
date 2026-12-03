@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type AttentionItem = {
-  kind: "refund" | "payout";
+  /** payout_bounce: automatic payouts stopped after 2 reversals in 7 days; an admin Retry resumes them. */
+  kind: "refund" | "payout" | "payout_bounce";
   id: string;
   /** Passenger (refund) or driver (payout), as "First L.". */
   name: string;
@@ -10,8 +11,11 @@ export type AttentionItem = {
   reference: string;
   /** Refunds only: the original payment reference, which the provider knows the refund by. */
   paymentReference?: string;
+  /** Attempts (refund, payout) or reversals in the last 7 days (payout_bounce). */
   attempts: number;
   createdAt: string;
+  /** payout_bounce only: the driver to retry. */
+  driverId?: string;
 };
 
 function shortName(p: { first_name: string | null; last_name: string | null } | undefined): string {
@@ -21,11 +25,13 @@ function shortName(p: { first_name: string | null; last_name: string | null } | 
 }
 
 /**
- * Refunds and payouts the jobs gave up on (failed_final, after 5 attempts), newest first. Staff check each one with the
- * provider: a refund is still owed to the passenger, a payout's money is still in transfers_in_transit.
+ * Refunds and payouts the jobs gave up on (failed_final, after 5 attempts), and drivers whose payouts keep bouncing
+ * (2 reversals in 7 days), newest first. Staff check each one with the provider: a refund is still owed to the
+ * passenger, a failed_final payout's money is still in transfers_in_transit, a bouncing driver's money is back in their
+ * balance until their bank details are fixed or an admin retries.
  */
-export async function listNeedsAttention(db: SupabaseClient, limit = 100): Promise<AttentionItem[]> {
-  const [refunds, payouts] = await Promise.all([
+export async function listNeedsAttention(db: SupabaseClient, limit = 100, now: Date = new Date()): Promise<AttentionItem[]> {
+  const [refunds, payouts, bounced] = await Promise.all([
     db
       .from("refunds")
       .select("id, refund_ref, amount_kobo, attempts, created_at, payments!inner(reference, passenger_id)")
@@ -38,12 +44,16 @@ export async function listNeedsAttention(db: SupabaseClient, limit = 100): Promi
       .eq("status", "failed_final")
       .order("created_at", { ascending: false })
       .limit(limit),
+    db.rpc("bounced_payout_drivers", { p_now: now.toISOString() }),
   ]);
   if (refunds.error) throw new Error(refunds.error.message);
   if (payouts.error) throw new Error(payouts.error.message);
+  if (bounced.error) throw new Error(bounced.error.message);
+  type Bounce = { driver_id: string; payout_id: string; transfer_ref: string; amount_kobo: number; reversed_at: string; reversals: number };
+  const bounceRows = ((bounced.data ?? []) as Bounce[]).slice(0, limit);
   type Pay = { reference: string; passenger_id: string };
   const refundRows = (refunds.data ?? []).map((r) => ({ ...r, payment: r.payments as unknown as Pay }));
-  const ids = [...new Set([...refundRows.map((r) => r.payment.passenger_id), ...(payouts.data ?? []).map((p) => p.driver_id as string)])];
+  const ids = [...new Set([...refundRows.map((r) => r.payment.passenger_id), ...(payouts.data ?? []).map((p) => p.driver_id as string), ...bounceRows.map((b) => b.driver_id)])];
   const { data: profiles, error } = ids.length
     ? await db.from("profiles").select("id, first_name, last_name").in("id", ids)
     : { data: [], error: null };
@@ -69,6 +79,16 @@ export async function listNeedsAttention(db: SupabaseClient, limit = 100): Promi
       reference: p.transfer_ref as string,
       attempts: Number(p.attempts),
       createdAt: p.created_at as string,
+    })),
+    ...bounceRows.map((b) => ({
+      kind: "payout_bounce" as const,
+      id: b.payout_id,
+      name: nameOf(b.driver_id),
+      amountKobo: Number(b.amount_kobo),
+      reference: b.transfer_ref,
+      attempts: Number(b.reversals),
+      createdAt: b.reversed_at,
+      driverId: b.driver_id,
     })),
   ];
   return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

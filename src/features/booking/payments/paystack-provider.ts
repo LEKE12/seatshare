@@ -1,6 +1,7 @@
+import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LookupStatus, PaymentProvider } from './provider';
-import { asRecord, kobo, paystackRequest, rejected, succeeded } from './paystack-http';
+import { asRecord, kobo, notFound, paystackRequest, rejected, succeeded } from './paystack-http';
 
 /** Paystack transfer recipient codes, cached per bank account so a recipient is created once. */
 export interface RecipientCache {
@@ -38,7 +39,16 @@ export function dbRecipientCache(db: SupabaseClient): RecipientCache {
   };
 }
 
-/** Paystack does not let us store a passenger email yet, and it requires one: a stable per-user placeholder. */
+/** The user's auth email (service role), if they have one. Phone sign-up users normally do not. */
+export function authEmailLookup(db: SupabaseClient): (userId: string) => Promise<string | null> {
+  return async (userId) => {
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error) throw new Error(error.message);
+    return data.user?.email || null;
+  };
+}
+
+/** Paystack requires an email; users without one get a stable per-user placeholder. */
 export const placeholderEmail = (passengerId: string) => `p${passengerId.slice(0, 12)}@pay.seatshare.ng`;
 
 /** Paystack refunds created this long before our claim still count as that claim's (clock skew, slow insert). */
@@ -64,10 +74,23 @@ export class PaystackPaymentProvider implements PaymentProvider {
   readonly name = 'paystack';
   private readonly secretKey: string;
   private readonly recipients: RecipientCache;
+  private readonly emailFor?: (userId: string) => Promise<string | null>;
 
-  constructor(opts: { secretKey: string; recipients: RecipientCache }) {
+  constructor(opts: { secretKey: string; recipients: RecipientCache; emailFor?: (userId: string) => Promise<string | null> }) {
     this.secretKey = opts.secretKey;
     this.recipients = opts.recipients;
+    this.emailFor = opts.emailFor;
+  }
+
+  /** The user's email when the lookup finds one; the placeholder when there is none or the lookup fails. */
+  private async email(userId: string): Promise<string> {
+    try {
+      const found = await this.emailFor?.(userId);
+      if (found && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(found)) return found;
+    } catch {
+      // Fall back to the placeholder: a missing email must never block a payment.
+    }
+    return placeholderEmail(userId);
   }
 
   private call(method: 'GET' | 'POST', path: string, label: string, body?: Record<string, unknown>) {
@@ -81,7 +104,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
     callbackUrl: string;
   }): Promise<{ authorizationUrl: string }> {
     const r = await this.call('POST', '/transaction/initialize', 'POST /transaction/initialize', {
-      email: placeholderEmail(input.passengerId),
+      email: await this.email(input.passengerId),
       amount: input.amountKobo,
       reference: input.reference,
       callback_url: input.callbackUrl,
@@ -95,7 +118,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
 
   async verifyCharge(reference: string): ReturnType<PaymentProvider['verifyCharge']> {
     const r = await this.call('GET', `/transaction/verify/${encodeURIComponent(reference)}`, 'GET /transaction/verify');
-    if (r.http === 404) return { status: 'not_found' };
+    if (notFound(r)) return { status: 'not_found' };
     const data = succeeded(r) ? asRecord(r.body.data) : null;
     const amount = kobo(data?.amount);
     // Anything we cannot read is "not paid yet": confirmPayment changes nothing and a later check retries.
@@ -127,13 +150,27 @@ export class PaystackPaymentProvider implements PaymentProvider {
     amountKobo: number;
     claimedAt: Date;
   }): ReturnType<PaymentProvider['lookupRefund']> {
+    // Each listed refund must be tied to this transaction by its own fields, so a refund for another transaction can
+    // never match even if Paystack ignored the list filter. The list gives the transaction's id, so look it up first.
+    const v = await this.call('GET', `/transaction/verify/${encodeURIComponent(input.reference)}`, 'GET /transaction/verify');
+    if (notFound(v)) return { status: 'not_found' };
+    const txId = succeeded(v) ? asRecord(v.body.data)?.id : undefined;
+    if (typeof txId !== 'number' && typeof txId !== 'string') throw new PaystackUnavailableError('GET /transaction/verify');
     const r = await this.call('GET', `/refund?transaction=${encodeURIComponent(input.reference)}`, 'GET /refund');
     const list = succeeded(r) && Array.isArray(r.body.data) ? r.body.data : null;
     if (!list) throw new PaystackUnavailableError('GET /refund');
+    const ours = (x: Record<string, unknown>): boolean => {
+      if (x.transaction_reference === input.reference) return true;
+      const tx = x.transaction;
+      if (typeof tx === 'number' || typeof tx === 'string') return String(tx) === String(txId);
+      const t = asRecord(tx);
+      return !!t && (t.reference === input.reference || (t.id !== undefined && t.id !== null && String(t.id) === String(txId)));
+    };
     const since = input.claimedAt.getTime() - LOOKUP_SLACK_MS;
     const matches = list
       .map(asRecord)
       .filter((x): x is Record<string, unknown> => x !== null)
+      .filter(ours)
       .filter((x) => kobo(x.amount) === input.amountKobo)
       .filter((x) => {
         const at = typeof x.createdAt === 'string' ? Date.parse(x.createdAt) : NaN;
@@ -192,12 +229,14 @@ export class PaystackPaymentProvider implements PaymentProvider {
     const providerRef = typeof data.transfer_code === 'string' ? data.transfer_code : undefined;
     // Accepted transfers finish on Paystack's side; transfer.* webhooks and lookupTransfer report the end state.
     if (TRANSFER_ACCEPTED.has(data.status)) return { status: 'success', providerRef };
-    return { status: 'failed', providerRef, reason: `Transfer ${data.status}` };
+    if (TRANSFER_FAILED.has(data.status)) return { status: 'failed', providerRef, reason: `Transfer ${data.status}` };
+    // An unrecognised status is an unknown outcome: leave the payout for the lookupTransfer re-drive.
+    return { status: 'pending', providerRef };
   }
 
   async lookupTransfer(transferRef: string): ReturnType<PaymentProvider['lookupTransfer']> {
     const r = await this.call('GET', `/transfer/verify/${encodeURIComponent(transferRef)}`, 'GET /transfer/verify');
-    if (r.http === 404) return { status: 'not_found' };
+    if (notFound(r)) return { status: 'not_found' };
     const data = succeeded(r) ? asRecord(r.body.data) : null;
     if (!data || typeof data.status !== 'string') throw new PaystackUnavailableError('GET /transfer/verify');
     const providerRef = typeof data.transfer_code === 'string' ? data.transfer_code : undefined;

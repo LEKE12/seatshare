@@ -714,6 +714,7 @@ export type Database = {
           licence_verified_at: string | null;
           make: string | null;
           model: string | null;
+          payout_bounce_cleared_at: string | null;
           paystack_recipient_code: string | null;
           plate: string | null;
           rejection_reason: string | null;
@@ -740,6 +741,7 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          payout_bounce_cleared_at?: string | null;
           paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
@@ -765,6 +767,7 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          payout_bounce_cleared_at?: string | null;
           paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
@@ -2434,6 +2437,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      bounced_payout_drivers: {
+        Args: { p_now: string };
+        Returns: {
+          amount_kobo: number;
+          driver_id: string;
+          payout_id: string;
+          reversals: number;
+          reversed_at: string;
+          transfer_ref: string;
+        }[];
+      };
       can_send_emergency_sms: {
         Args: { p_now: string; p_user: string };
         Returns: boolean;
@@ -2516,6 +2530,10 @@ export type Database = {
           payment_id: string;
           refund_ref: string;
         }[];
+      };
+      clear_payout_bounce: {
+        Args: { p_driver: string; p_now: string };
+        Returns: undefined;
       };
       company_month_summary: {
         Args: { p_company: string; p_month: string; p_now: string };
@@ -2635,7 +2653,7 @@ export type Database = {
         Returns: Json;
       };
       due_payouts: {
-        Args: Record<PropertyKey, never>;
+        Args: { p_now: string };
         Returns: {
           balance_kobo: number;
           driver_id: string;
@@ -2732,6 +2750,14 @@ export type Database = {
         Args: { p_reference: string };
         Returns: undefined;
       };
+      payout_bounce_blocked: {
+        Args: { p_driver: string; p_now: string };
+        Returns: boolean;
+      };
+      payout_bounce_count: {
+        Args: { p_driver: string; p_now: string };
+        Returns: number;
+      };
       post_trip: { Args: { payload: Json }; Returns: string };
       rate_booking: {
         Args: {
@@ -2811,7 +2837,7 @@ export type Database = {
       };
       reverse_payout: {
         Args: { p_now: string; p_payout: string; p_reason: string };
-        Returns: boolean;
+        Returns: string;
       };
       reverse_refund: {
         Args: { p_provider_ref: string; p_refund_ref: string };

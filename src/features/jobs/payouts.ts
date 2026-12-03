@@ -13,7 +13,7 @@ export const payoutsJob: Job = {
     } catch (e) {
       console.error("payout re-drive failed:", e);
     }
-    const { data, error } = await deps.db.rpc("due_payouts");
+    const { data, error } = await deps.db.rpc("due_payouts", { p_now: now.toISOString() });
     if (error) throw new Error(error.message);
     const { payoutMinKobo } = await getPolicySettings(deps.db);
     for (const row of (data ?? []) as Array<{ driver_id: string }>) {

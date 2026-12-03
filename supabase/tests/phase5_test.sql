@@ -1,5 +1,5 @@
 begin;
-select plan(24);
+select plan(26);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -125,6 +125,33 @@ select is(
        to_regprocedure('public.reverse_payout(uuid, text, timestamptz)'),
        to_regprocedure('public.reverse_refund(text, text)'))),
   2, 'the reversal functions are security definer with search_path = ''''');
+
+select ok(not has_function_privilege('anon', 'public.payout_bounce_count(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.payout_bounce_count(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.payout_bounce_count(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.payout_bounce_blocked(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.payout_bounce_blocked(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.payout_bounce_blocked(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.clear_payout_bounce(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.clear_payout_bounce(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.clear_payout_bounce(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.bounced_payout_drivers(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.bounced_payout_drivers(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.bounced_payout_drivers(timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.due_payouts(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_payouts(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.due_payouts(timestamptz)', 'execute'),
+  'the payout bounce functions and due_payouts(timestamptz) are service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public.payout_bounce_count(uuid, timestamptz)'),
+       to_regprocedure('public.payout_bounce_blocked(uuid, timestamptz)'),
+       to_regprocedure('public.clear_payout_bounce(uuid, timestamptz)'),
+       to_regprocedure('public.bounced_payout_drivers(timestamptz)'),
+       to_regprocedure('public.due_payouts(timestamptz)'))),
+  5, 'the payout bounce functions are security definer with search_path = ''''');
 
 select * from finish();
 rollback;
