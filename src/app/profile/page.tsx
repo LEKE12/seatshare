@@ -4,6 +4,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { messageForCode } from '@/lib/auth/account-status';
 import { canPostTrips } from '@/features/trips/queries';
 import { Avatar, Button, Card, Chip } from '@/components/ui';
+import { logOutAction } from '@/features/auth/actions';
 
 function LinkRow({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -63,6 +64,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <Button href="/onboarding/verify" full className="mt-3">Verify now</Button>
         </Card>
       )}
+      <form action={logOutAction}>
+        <Button type="submit" variant="outline" full>Log out</Button>
+      </form>
     </main>
   );
 }

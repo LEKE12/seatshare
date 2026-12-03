@@ -141,3 +141,20 @@ test('layout: no overflow at 360px, signed-out shell, bottom nav, sticky bars cl
     await Promise.all([driverCtx.close(), passengerCtx.close(), outCtx.close()]);
   }
 });
+
+test('log out: ends the session and protects signed-in pages', async ({ browser }) => {
+  await deleteE2eUsers();
+  await seedUser(PASSENGER_PHONE, 'Ada', 'Okafor');
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await ctx.newPage();
+    await login(page, '08000000006');
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('link', { name: 'Log in', exact: true })).toBeVisible();
+    await page.goto('/profile', { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/login/);
+  } finally {
+    await ctx.close();
+  }
+});

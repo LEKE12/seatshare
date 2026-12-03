@@ -18,8 +18,7 @@ The last fix, role-based chat quick replies, was re-checked with lint, typecheck
 1. **Bus fare default.** It is ₦60/km (`pricing_settings.bus_fare_per_km_kobo` = 6000). The saving compares the bus fare with what the passenger actually pays: seat plus fee. It is shown only when it is ₦100 or more.
    - **Cost if wrong:** savings shown are too high or too low. Fix by changing the setting in the database.
 2. **Saving across days.** At checkout, a week or month booking shows the saving summed over all days.
-3. **No Log out button.** The app has never had a logout action. Adding one would change behaviour, so it was left out of a look-only change.
-   - **Cost:** people can't log out from the app yet. This should be added next.
+3. **Log out.** Not part of the look-only change; added straight after it on master (profile page, "Log out" button).
 4. **"Accept" kept on driver requests,** not "Approve", because the tests use that name.
 5. **No booking-mode badge on the driver's trip list.** The list's data doesn't include the booking mode, and this work changed no queries.
 6. **The "Verified" badge shows on every driver in search.** Only verified drivers can post trips, so this is true today.
@@ -30,7 +29,6 @@ The last fix, role-based chat quick replies, was re-checked with lint, typecheck
 10. **Last fixes after the final re-check.** Chat quick replies per role, and recaptured gallery images, were finished by one more pass of the same fixer instead of being left open.
 
 ## Gaps found (existed before this work)
-- No way to log out.
 - No real map on trip day. It arrives with the real maps provider in Phase 5.
 - The search doesn't know how far the pickup is from you, so there is no "0.8 km from you".
 
