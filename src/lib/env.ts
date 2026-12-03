@@ -7,7 +7,7 @@ const schema = z.object({
   NIN_HASH_SECRET: z.string().min(16),
   IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
   BANK_RESOLVER: z.enum(['fake', 'paystack']).default('fake'),
-  MAPS_PROVIDER: z.enum(['fake']).default('fake'),
+  MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
   PAYMENT_PROVIDER: z.enum(['fake', 'paystack']).default('fake'),
   NOTIFIER: z.enum(['fake', 'live']).default('fake'),
   MAILER: z.enum(['fake', 'resend']).default('fake'),
@@ -25,6 +25,9 @@ const schema = z.object({
   SUPABASE_SMS_HOOK_SECRET: z.string().regex(/^v1,whsec_[A-Za-z0-9+/=]{32,88}$/).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).optional(),
+  GOOGLE_MAPS_SERVER_KEY: z.string().min(1).optional(),
+  // Restrict this key by HTTP referrer in Google Cloud; StaticMap renders nothing without it.
+  NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY: z.string().min(1).optional(),
 }).superRefine((e, ctx) => {
   // A real provider's secret is required only when its enum selects it.
   if ((e.PAYMENT_PROVIDER === 'paystack' || e.BANK_RESOLVER === 'paystack') && !e.PAYSTACK_SECRET_KEY?.startsWith('sk_')) {
@@ -36,6 +39,7 @@ const schema = z.object({
   if (e.NOTIFIER === 'live') {
     need(['TERMII_API_KEY', 'TERMII_SENDER_ID', 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'SUPABASE_SMS_HOOK_SECRET'], 'NOTIFIER=live');
   }
+  if (e.MAPS_PROVIDER === 'google') need(['GOOGLE_MAPS_SERVER_KEY'], 'MAPS_PROVIDER=google');
   if (e.MAILER === 'resend') need(['RESEND_API_KEY', 'MAIL_FROM'], 'MAILER=resend');
 });
 
@@ -87,6 +91,8 @@ export const env: Env = parseEnv({
   SUPABASE_SMS_HOOK_SECRET: process.env.SUPABASE_SMS_HOOK_SECRET,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   MAIL_FROM: process.env.MAIL_FROM,
+  GOOGLE_MAPS_SERVER_KEY: process.env.GOOGLE_MAPS_SERVER_KEY,
+  NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY,
 });
 
 /** The key payment webhooks are signed with: Paystack signs with the secret key; the fake provider uses PAYMENT_SECRET_KEY. */

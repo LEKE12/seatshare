@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { Card, Chip, PageHeader } from '@/components/ui';
+import { Card, Chip, PageHeader, StaticMap } from '@/components/ui';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { locationFreshness } from '@/features/tripday/freshness';
 import { applyLocation, shouldSubscribe, type LiveState } from '@/features/tripday/live-state';
@@ -92,6 +92,7 @@ export function Live({
     <section className="mt-4 space-y-3">
       <Card className="space-y-2">
         <p>{label}</p>
+        {inProgress && loc && <StaticMap lat={loc.lat} lng={loc.lng} />}
         <p className={f.state === 'live' ? 'text-sm font-semibold text-brand' : 'text-sm text-muted'}>{f.label}</p>
       </Card>
       <div className="flex flex-wrap gap-2">

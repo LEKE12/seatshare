@@ -9,6 +9,7 @@ const trip = {
   route: "Gbagada → Marina",
   status: "on_the_way" as const,
   freshness: { state: "stale" as const, ageSeconds: 400, nearStop: "Yaba", label: "Last seen 7 min ago near Yaba" },
+  location: null,
 };
 
 describe("share view", () => {
@@ -19,5 +20,10 @@ describe("share view", () => {
     expect(html).toContain("T123456XY");
     expect(html).not.toMatch(/\d{7,}/);
     expect(html).not.toMatch(/Live/);
+  });
+
+  it("shows no map without a location or a browser key", () => {
+    expect(renderToStaticMarkup(<ShareView trip={trip} />)).not.toContain("staticmap");
+    expect(renderToStaticMarkup(<ShareView trip={{ ...trip, location: { lat: 6.5, lng: 3.4 } }} />)).not.toContain("staticmap");
   });
 });

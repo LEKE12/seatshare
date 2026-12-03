@@ -9,3 +9,11 @@ export interface MapsProvider {
   /** One Leg per consecutive pair of points. */
   route(points: Array<{ lat: number; lng: number }>): Promise<Leg[]>;
 }
+
+/** A vendor maps failure (network error, timeout, non-2xx, malformed body). Carries no secrets or response bodies. */
+export class MapsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MapsError';
+  }
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Avatar, Card, Chip } from '@/components/ui';
+import { Avatar, Card, Chip, StaticMap } from '@/components/ui';
 import { readShareAction } from '@/features/safety/actions';
 import type { SharedTrip } from '@/features/safety/share';
 
@@ -19,6 +19,7 @@ export function ShareView({ trip }: { trip: SharedTrip | null }) {
     <Card as="section" className="mt-4 space-y-3">
       <Chip tone={trip.status === 'on_the_way' ? 'brand' : 'muted'}>{STATUS[trip.status]}</Chip>
       <p className={trip.freshness.state === 'live' ? 'font-semibold text-brand' : 'text-muted'}>{trip.freshness.label}</p>
+      {trip.location && <StaticMap lat={trip.location.lat} lng={trip.location.lng} />}
       <div className="flex items-center gap-3 border-t border-line pt-3">
         <Avatar name={trip.driver} size="lg" />
         <p className="min-w-0 break-words font-bold">{trip.driver}</p>
