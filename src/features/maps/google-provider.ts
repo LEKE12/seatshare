@@ -91,7 +91,7 @@ export class GoogleMapsProvider implements MapsProvider {
     if (input.length < MIN_QUERY) return [];
     const key = input.toLowerCase();
     const hit = this.searches.get(key);
-    if (hit) return hit;
+    if (hit) return [...hit];
     let ids: string[];
     try {
       const { body } = await this.call('POST places:autocomplete', `${PLACES}/places:autocomplete`, {
@@ -113,7 +113,7 @@ export class GoogleMapsProvider implements MapsProvider {
     }
     const found = (await Promise.all(ids.map((id) => this.getPlace(id)))).filter((p): p is Place => p !== null);
     // An empty result may come from a details outage, so only a non-empty one (or a genuine zero) is cached.
-    if (found.length > 0 || ids.length === 0) this.searches.set(key, found);
+    if (found.length > 0 || ids.length === 0) this.searches.set(key, [...found]);
     return found;
   }
 

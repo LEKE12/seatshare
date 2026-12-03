@@ -236,6 +236,7 @@ describe('StaticMap', () => {
     expect(u.searchParams.get('scale')).toBe('2');
     expect(u.searchParams.get('markers')).toBe('6.5,3.4');
     expect(u.searchParams.get('key')).toBe('BROWSER');
+    expect(html).toMatch(/referrerpolicy="origin"/i);
     expect(html).toMatch(/alt="[^"]+"/);
   });
 });

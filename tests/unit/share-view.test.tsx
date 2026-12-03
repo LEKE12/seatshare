@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ShareView } from "@/app/share/[token]/live";
 
@@ -26,4 +26,12 @@ describe("share view", () => {
     expect(renderToStaticMarkup(<ShareView trip={trip} />)).not.toContain("staticmap");
     expect(renderToStaticMarkup(<ShareView trip={{ ...trip, location: { lat: 6.5, lng: 3.4 } }} />)).not.toContain("staticmap");
   });
+
+  it("shows the map for the last location when a browser key is set", () => {
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY", "BROWSER");
+    const html = renderToStaticMarkup(<ShareView trip={{ ...trip, location: { lat: 6.5, lng: 3.4 } }} />);
+    expect(html).toContain("maps.googleapis.com/maps/api/staticmap");
+    expect(html).toContain("center=6.5%2C3.4");
+  });
+  afterEach(() => vi.unstubAllEnvs());
 });
