@@ -5,7 +5,7 @@ const schema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   NIN_HASH_SECRET: z.string().min(16),
-  IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
+  IDENTITY_PROVIDER: z.enum(['fake', 'prembly']).default('fake'),
   BANK_RESOLVER: z.enum(['fake', 'paystack']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
   PAYMENT_PROVIDER: z.enum(['fake', 'paystack']).default('fake'),
@@ -23,6 +23,9 @@ const schema = z.object({
   VAPID_SUBJECT: z.string().startsWith('mailto:').optional(),
   // Supabase "Send SMS" auth hook secret, Standard Webhooks format (the format the Supabase CLI enforces).
   SUPABASE_SMS_HOOK_SECRET: z.string().regex(/^v1,whsec_[A-Za-z0-9+/=]{32,88}$/).optional(),
+  PREMBLY_API_KEY: z.string().min(1).optional(),
+  PREMBLY_APP_ID: z.string().min(1).optional(),
+  PREMBLY_BASE_URL: z.string().url().default('https://api.prembly.com'),
   RESEND_API_KEY: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).optional(),
   GOOGLE_MAPS_SERVER_KEY: z.string().min(1).optional(),
@@ -40,6 +43,7 @@ const schema = z.object({
     need(['TERMII_API_KEY', 'TERMII_SENDER_ID', 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'SUPABASE_SMS_HOOK_SECRET'], 'NOTIFIER=live');
   }
   if (e.MAPS_PROVIDER === 'google') need(['GOOGLE_MAPS_SERVER_KEY'], 'MAPS_PROVIDER=google');
+  if (e.IDENTITY_PROVIDER === 'prembly') need(['PREMBLY_API_KEY', 'PREMBLY_APP_ID'], 'IDENTITY_PROVIDER=prembly');
   if (e.MAILER === 'resend') need(['RESEND_API_KEY', 'MAIL_FROM'], 'MAILER=resend');
 });
 
@@ -89,6 +93,9 @@ export const env: Env = parseEnv({
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
   SUPABASE_SMS_HOOK_SECRET: process.env.SUPABASE_SMS_HOOK_SECRET,
+  PREMBLY_API_KEY: process.env.PREMBLY_API_KEY,
+  PREMBLY_APP_ID: process.env.PREMBLY_APP_ID,
+  PREMBLY_BASE_URL: process.env.PREMBLY_BASE_URL,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   MAIL_FROM: process.env.MAIL_FROM,
   GOOGLE_MAPS_SERVER_KEY: process.env.GOOGLE_MAPS_SERVER_KEY,

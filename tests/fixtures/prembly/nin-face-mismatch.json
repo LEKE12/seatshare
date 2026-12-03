@@ -1,0 +1,1 @@
+{"status":true,"detail":"Verification Successful","response_code":"00","nin_data":{"firstname":"Adaeze","surname":"Okafor","birthdate":"14-03-1994","gender":"f"},"face_data":{"status":false,"message":"Face Not Match","confidence":"31.2"}}
