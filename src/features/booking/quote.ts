@@ -4,6 +4,7 @@ import { busSavingKobo } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { getInstanceDetail } from '@/features/search/search';
 
+export { bookingFeeFor, type FeeContext } from './fee';
 export type BookingPeriod = 'day' | 'week' | 'month';
 export type QuoteLine = { instanceId: string; departureAt: Date; pickupAt: Date; seatPriceKobo: number; bookingFeeKobo: number };
 export type Quote = {

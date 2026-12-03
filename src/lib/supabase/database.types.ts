@@ -1863,6 +1863,7 @@ export type Database = {
       trips: {
         Row: {
           booking_mode: string;
+          company_id: string | null;
           created_at: string;
           days_of_week: number[] | null;
           departure_time: string;
@@ -1884,6 +1885,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           booking_mode?: string;
+          company_id?: string | null;
           created_at?: string;
           days_of_week?: number[] | null;
           departure_time: string;
@@ -1904,6 +1906,7 @@ export type Database = {
         };
         Update: {
           booking_mode?: string;
+          company_id?: string | null;
           created_at?: string;
           days_of_week?: number[] | null;
           departure_time?: string;
@@ -1923,6 +1926,13 @@ export type Database = {
           women_only?: boolean;
         };
         Relationships: [
+          {
+            foreignKeyName: "trips_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "trips_driver_id_fkey";
             columns: ["driver_id"];
@@ -2030,7 +2040,12 @@ export type Database = {
         Args: { p_instance: string; p_now: string };
         Returns: Json;
       };
+      _i_am_company_member: { Args: { p_company: string }; Returns: boolean };
       _is_active_admin: { Args: { p_user: string }; Returns: boolean };
+      _is_company_member: {
+        Args: { p_company: string; p_user: string };
+        Returns: boolean;
+      };
       _join_company: {
         Args: {
           p_company: string;
@@ -2286,6 +2301,7 @@ export type Database = {
           p_viewer_is_verified_female: boolean;
         };
         Returns: {
+          company_name: string;
           departure_at: string;
           driver_id: string;
           dropoff_name: string;
@@ -2303,6 +2319,7 @@ export type Database = {
           segment_m: number;
           trip_id: string;
           trips_count: number;
+          visibility: string;
           women_only: boolean;
         }[];
       };
@@ -2403,6 +2420,7 @@ export type Database = {
       };
       search_trips: {
         Args: {
+          p_company_only?: boolean;
           p_from_lat: number;
           p_from_lng: number;
           p_now: string;
@@ -2416,6 +2434,7 @@ export type Database = {
           p_women_drivers_only: boolean;
         };
         Returns: {
+          company_name: string;
           departure_at: string;
           driver_id: string;
           dropoff_name: string;
@@ -2433,6 +2452,7 @@ export type Database = {
           segment_m: number;
           trip_id: string;
           trips_count: number;
+          visibility: string;
           women_only: boolean;
         }[];
       };

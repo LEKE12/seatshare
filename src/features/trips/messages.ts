@@ -10,6 +10,7 @@ const MESSAGES = [
   'Price must be between ₦28 and ₦48 per km.',
   'Only women drivers can offer women-only rides.',
   'Choose a departure time later today.',
+  'Only company members can post company trips.',
   'Something went wrong, please try again.',
 ] as const;
 // "You can offer at most {n} seats." carries n (1..7) in the code: e100.<n>

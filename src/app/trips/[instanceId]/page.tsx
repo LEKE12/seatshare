@@ -48,6 +48,7 @@ export default async function TripPage({
         />
         <p className="text-xs text-muted">{lagosDateLabel(r.pickupAt)}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {r.companyName && r.visibility !== 'public' && <Chip tone="brand">{r.companyName} staff</Chip>}
           {r.womenOnly && <Chip tone="women">Women only</Chip>}
           {r.flags.map((f) => <Chip key={f} tone="muted">{f}</Chip>)}
           <Chip tone="muted">{r.bookingMode === 'instant' ? 'Instant booking' : 'Driver approves'}</Chip>

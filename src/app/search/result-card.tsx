@@ -19,6 +19,7 @@ export function ResultCard({ r }: { r: SearchResult }) {
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
+        {r.companyName && r.visibility !== 'public' && <Chip tone="brand">{r.companyName} staff</Chip>}
         {r.busSavingKobo !== null && <Chip tone="accent">Save {formatNaira(r.busSavingKobo)} vs bus</Chip>}
         {r.womenOnly && <Chip tone="women">Women only</Chip>}
         {r.flags.map((f) => <Chip key={f} tone="muted">{f}</Chip>)}
@@ -35,7 +36,9 @@ export function ResultCard({ r }: { r: SearchResult }) {
           {r.car && <p className="break-words text-xs text-muted">{r.car}</p>}
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted">+ {formatNaira(r.bookingFeeKobo)} booking fee at checkout</p>
+      <p className="mt-2 text-xs text-muted">
+        {r.bookingFeeKobo === 0 ? 'No booking fee for company staff' : `+ ${formatNaira(r.bookingFeeKobo)} booking fee at checkout`}
+      </p>
       <Link
         href={`/trips/${r.instanceId}?p=${r.pickupPosition}&d=${r.dropoffPosition}`}
         className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"

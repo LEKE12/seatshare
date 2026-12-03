@@ -1,5 +1,5 @@
 begin;
-select plan(41);
+select plan(55);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -139,6 +139,51 @@ reset role;
 set local role anon;
 set local request.jwt.claims = '';
 select throws_ok($$select * from public.companies$$, '42501', null, 'anon cannot read companies');
+
+-- Task 3: group trips.
+reset role;
+select ok(not has_function_privilege('anon', 'public._is_company_member(uuid, uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._is_company_member(uuid, uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._is_company_member(uuid, uuid)', 'execute'), '_is_company_member is service_role only');
+select ok(not has_function_privilege('public', 'public._i_am_company_member(uuid)', 'execute')
+  and has_function_privilege('anon', 'public._i_am_company_member(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public._i_am_company_member(uuid)', 'execute'), '_i_am_company_member serves the trips policy only');
+select is(public._is_company_member('00000000-0000-0000-0000-0000000004a4', '00000000-0000-0000-0000-0000000004c1'), true, 'an active member is a member');
+select is(public._is_company_member('00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-0000000004c1'), false, 'a removed member is not');
+
+insert into public.trips (id, driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, visibility, company_id) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000004a1', 'one_off', '06:45', '2026-12-31', 3, 4000, 'group', '00000000-0000-0000-0000-0000000004c1'),
+  ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-0000000004a1', 'one_off', '06:45', '2026-12-31', 3, 4000, 'both', '00000000-0000-0000-0000-0000000004c1');
+select throws_ok($$insert into public.trips (driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, visibility)
+  values ('00000000-0000-0000-0000-0000000004a1', 'one_off', '06:45', '2026-12-31', 3, 4000, 'group')$$,
+  '23514', null, 'a group trip needs a company');
+select throws_ok($$insert into public.trips (driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, company_id)
+  values ('00000000-0000-0000-0000-0000000004a1', 'one_off', '06:45', '2026-12-31', 3, 4000, '00000000-0000-0000-0000-0000000004c1')$$,
+  '23514', null, 'a public trip has no company');
+select throws_ok($$select public.post_trip(jsonb_build_object('trip', jsonb_build_object(
+  'driver_id', '00000000-0000-0000-0000-0000000004a2', 'visibility', 'group', 'company_id', '00000000-0000-0000-0000-0000000004c1'),
+  'stops', '[]'::jsonb, 'instances', '[]'::jsonb))$$, 'P0001', 'NOT_MEMBER', 'post_trip refuses a non-member group trip');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a4","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id in ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000d002')), 2,
+  'a member sees group and both trips');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a3","role":"authenticated"}';
+select results_eq($$select id::text from public.trips where id in ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000d002')$$,
+  array['00000000-0000-0000-0000-00000000d002'], 'another company''s staff sees only the both trip');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a2","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000d001'), 0, 'a removed member does not see the group trip');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id in ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000d002')), 2,
+  'the driver keeps seeing their own group trip');
+reset role;
+set local role anon;
+set local request.jwt.claims = '';
+select results_eq($$select id::text from public.trips where id in ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000d002')$$,
+  array['00000000-0000-0000-0000-00000000d002'], 'anon sees only the both trip');
+reset role;
+select is(public.can_view_trip('00000000-0000-0000-0000-0000000004a3', '00000000-0000-0000-0000-00000000d001'), false, 'can_view_trip hides a group trip from a non-member');
+select is(public.can_view_trip('00000000-0000-0000-0000-0000000004a4', '00000000-0000-0000-0000-00000000d001'), true, 'can_view_trip shows it to a member');
 
 select * from finish();
 rollback;

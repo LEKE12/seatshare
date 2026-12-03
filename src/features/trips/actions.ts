@@ -51,6 +51,7 @@ export async function createTripAction(formData: FormData): Promise<void> {
     hasAc: formData.get('hasAc') === 'on',
     quietRide: formData.get('quietRide') === 'on',
     bookingMode: text(formData, 'bookingMode') === 'approve' ? 'approve' : 'instant',
+    visibility: ({ group: 'group', both: 'both' } as const)[text(formData, 'visibility') as 'group' | 'both'] ?? 'public',
   };
   if (!Number.isFinite(input.ratePerKmKobo)) input.ratePerKmKobo = 0;
   const result = await postTrip({ db: createAdminSupabase(), maps: getMapsProvider() }, userId, input);

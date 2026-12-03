@@ -3,6 +3,7 @@ import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { rateBand } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
+import { getMembership } from '@/features/companies/queries';
 import { canPostTrips } from '@/features/trips/queries';
 import { messageForCode } from '@/features/trips/messages';
 import { PageHeader } from '@/components/ui';
@@ -16,6 +17,7 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
   const settings = await getPricingSettings(db);
   const { minKobo, maxKobo } = rateBand(settings);
   const sp = await searchParams;
+  const membership = await getMembership(db, userId);
 
   return (
     <main className="mx-auto w-full max-w-md p-4">
@@ -24,6 +26,7 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
       <NewTripForm
         maxSeats={can.vehicleSeats - 1}
         isFemale={can.gender === 'female'}
+        companyName={membership?.companyName ?? null}
         band={{ minKobo, maxKobo, suggestedKobo: settings.ratePerKmKobo }}
       />
     </main>

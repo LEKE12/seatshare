@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MapsProvider } from '@/features/maps/provider';
+import { bookingFeeFor, type TripVisibility } from '@/features/booking/fee';
 import { busSavingKobo, seatPriceKobo } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { addDays, lagosLocalToUtc } from '@/lib/time/lagos';
@@ -12,6 +13,7 @@ export type SearchInput = {
   date: string;
   time?: string;
   womenDriversOnly?: boolean;
+  companyOnly?: boolean;
 };
 export type SearchResult = {
   instanceId: string;
@@ -32,6 +34,9 @@ export type SearchResult = {
   flags: string[];
   bookingMode: 'instant' | 'approve';
   rating: { avg: number | null; trips: number };
+  visibility: TripVisibility;
+  /** The trip's company, only for a viewer who is a member of it (null for everyone else). */
+  companyName: string | null;
 };
 export type InstanceDetail = {
   result: SearchResult;
@@ -47,6 +52,7 @@ type Row = {
   dropoff_position: number; dropoff_name: string; segment_m: number; seats_left: number;
   rate_per_km_kobo: number; women_only: boolean; no_smoking: boolean; has_ac: boolean; quiet_ride: boolean;
   rating_avg: number | string | null; trips_count: number;
+  visibility: TripVisibility; company_name: string | null;
 };
 
 const PHOTO_URL_SECONDS = 600;
@@ -92,6 +98,7 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       r.quiet_ride && 'Quiet ride',
     ].filter((f): f is string => typeof f === 'string');
     const seatPrice = seatPriceKobo(r.segment_m, r.rate_per_km_kobo, settings);
+    const feeKobo = bookingFeeFor(settings.bookingFeeKobo, { memberOfTripCompany: r.company_name !== null, visibility: r.visibility });
     return {
       instanceId: r.instance_id,
       tripId: r.trip_id,
@@ -105,12 +112,14 @@ async function toResults(db: SupabaseClient, rows: Row[]): Promise<SearchResult[
       dropoffPosition: r.dropoff_position,
       seatsLeft: r.seats_left,
       seatPriceKobo: seatPrice,
-      bookingFeeKobo: settings.bookingFeeKobo,
-      busSavingKobo: busSavingKobo(r.segment_m, seatPrice, settings.bookingFeeKobo, settings),
+      bookingFeeKobo: feeKobo,
+      busSavingKobo: busSavingKobo(r.segment_m, seatPrice, feeKobo, settings),
       womenOnly: r.women_only,
       flags,
       bookingMode,
       rating: { avg: r.rating_avg === null ? null : Number(r.rating_avg), trips: r.trips_count },
+      visibility: r.visibility,
+      companyName: r.company_name,
     };
   });
 }
@@ -146,6 +155,7 @@ export async function searchTrips(
     p_window_start: start.toISOString(), p_window_end: end.toISOString(), p_radius_m: settings.searchRadiusM,
     p_viewer: viewerId as string, p_viewer_is_verified_female: verifiedFemale,
     p_women_drivers_only: verifiedFemale && input.womenDriversOnly === true, p_now: now.toISOString(),
+    p_company_only: viewerId !== null && input.companyOnly === true,
   });
   if (error) return { ok: false, message: 'Something went wrong, please try again.' };
   return { ok: true, results: await toResults(db, (data ?? []) as Row[]) };
