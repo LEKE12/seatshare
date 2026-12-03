@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { Card, Chip } from '@/components/ui';
+import { Card, Chip, PageHeader } from '@/components/ui';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { locationFreshness } from '@/features/tripday/freshness';
 import { applyLocation, shouldSubscribe, type LiveState } from '@/features/tripday/live-state';
@@ -12,8 +12,9 @@ import { EmergencySheet, ShareTripButton } from '@/features/safety/emergency-she
 type Loc = { lat: number; lng: number; recordedAt: string };
 
 export function Live({
-  bookingId, instanceId, bookingStatus, instanceStatus, initial, stops, staleSeconds, contactCount,
+  bookingId, instanceId, bookingStatus, instanceStatus, initial, stops, staleSeconds, contactCount, title, pickupText, children,
 }: {
+  title: string; pickupText: string; children?: React.ReactNode;
   bookingId: string; instanceId: string; bookingStatus: string; instanceStatus: string; initial: Loc | null;
   stops: Array<{ name: string; lat: number; lng: number }>; staleSeconds: number; contactCount: number;
 }) {
@@ -82,9 +83,14 @@ export function Live({
     : 'Booked';
 
   return (
+    <>
+      <PageHeader title={title} back={{ href: '/bookings', label: 'My bookings' }}>
+        <span className="mr-2 align-middle"><Chip tone={bookingStatus === 'boarded' || inProgress ? 'brand' : 'muted'}>{chip}</Chip></span>
+        {pickupText}
+      </PageHeader>
+      {children}
     <section className="mt-4 space-y-3">
       <Card className="space-y-2">
-        <Chip tone={bookingStatus === 'boarded' || inProgress ? 'brand' : 'muted'}>{chip}</Chip>
         <p>{label}</p>
         <p className={f.state === 'live' ? 'text-sm font-semibold text-brand' : 'text-sm text-muted'}>{f.label}</p>
       </Card>
@@ -97,5 +103,6 @@ export function Live({
       <ShareTripButton bookingId={bookingId} />
       <EmergencySheet bookingId={bookingId} contactCount={contactCount} />
     </section>
+    </>
   );
 }

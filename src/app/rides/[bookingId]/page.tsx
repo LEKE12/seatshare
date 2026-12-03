@@ -26,11 +26,8 @@ export default async function RidePage({ params, searchParams }: { params: Promi
   const review = await getRideReviewState(createAdminSupabase(), userId, bookingId, now);
   const problemError = messageForCode(sp.e);
   const live = v.bookingStatus === 'confirmed' || v.bookingStatus === 'boarded';
-  return (
-    <main className="mx-auto w-full max-w-md p-4">
-      <PageHeader title={`${v.pickupName} → ${v.dropoffName}`} back={{ href: '/bookings', label: 'My bookings' }}>
-        Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)}
-      </PageHeader>
+  const details = (
+    <>
       <Card className="flex items-center gap-3">
         <Avatar name={v.driverName} size="lg" />
         <div className="min-w-0 flex-1">
@@ -55,6 +52,18 @@ export default async function RidePage({ params, searchParams }: { params: Promi
           <Card className="mt-4"><p className="text-sm text-muted">Your boarding code appears at {lagosTime(v.codeFrom)}.</p></Card>
         )
       )}
+    </>
+  );
+  return (
+    <main className="mx-auto w-full max-w-md p-4">
+      {!live && (
+        <>
+          <PageHeader title={`${v.pickupName} → ${v.dropoffName}`} back={{ href: '/bookings', label: 'My bookings' }}>
+            Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)}
+          </PageHeader>
+          {details}
+        </>
+      )}
       {live && (
         <Live
           bookingId={v.bookingId}
@@ -65,7 +74,11 @@ export default async function RidePage({ params, searchParams }: { params: Promi
           stops={v.stops}
           staleSeconds={v.staleSeconds}
           contactCount={contactCount ?? 0}
-        />
+          title={`${v.pickupName} → ${v.dropoffName}`}
+          pickupText={`Pickup ${lagosDate(v.pickupAt)} ${lagosTime(v.pickupAt)}`}
+        >
+          {details}
+        </Live>
       )}
       {sp.reported && <p role="status" className="mt-4 text-brand">Thanks. We&apos;ve paused the driver&apos;s payout while our team looks into it.</p>}
       {problemError && <p role="alert" className="mt-4 text-danger">{problemError}</p>}

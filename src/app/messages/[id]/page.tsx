@@ -26,7 +26,7 @@ export default async function ThreadPage({
     .order('created_at', { ascending: false }).limit(200);
   const ordered = (msgs ?? []).reverse();
   return (
-    <main className="mx-auto w-full max-w-md p-4 pb-40 md:pb-24">
+    <main className="mx-auto w-full max-w-md p-4 pb-44">
       <PageHeader title={header.otherName} back={{ href: '/messages', label: 'All messages' }}>
         <span className="break-words">{header.route}</span>
       </PageHeader>
