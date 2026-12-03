@@ -377,7 +377,7 @@ describe("retry cap", () => {
 });
 
 describe("emergency SMS limit", () => {
-  it("after 3 presses within 60 min the 4th sends no SMS but still records the alert and the push", async () => {
+  it("after 3 presses within 60 min the 4th texts no contact, but admins still get SMS and push and the alert is recorded", async () => {
     const u = await makeUser();
     const contact = `2348${String(randomInt(0, 1_000_000_000)).padStart(9, "0")}`;
     const { error } = await db.from("emergency_contacts").insert({ user_id: u, name: "Mum", phone: contact });
@@ -397,12 +397,18 @@ describe("emergency SMS limit", () => {
     const pushes = async () =>
       (await db.from("fake_outbox").select("id").eq("channel", "push").eq("to_user", admin)).data!.length;
     const pushesBefore = await pushes();
+    const { data: ap } = await db.from("profiles").select("phone").eq("id", admin).single();
+    const adminSms = async () =>
+      (await db.from("fake_outbox").select("id").eq("channel", "sms").eq("to_phone", ap!.phone!)).data!.length;
+    expect(await adminSms()).toBe(3);
 
     expect(await raiseEmergency(deps(at(t0, 59)), u, {})).toEqual({ ok: true, contactsAlerted: 0 });
     expect(await smsTo()).toBe(3);
     const { data: alerts } = await db.from("emergency_alerts").select("id").eq("user_id", u);
     expect(alerts).toHaveLength(4);
     expect(await pushes()).toBe(pushesBefore + 1);
+    // staff SMS is a safety channel: the limit covers the user's contacts only
+    expect(await adminSms()).toBe(4);
 
     // 61 minutes after the first press the window has room again
     expect(await raiseEmergency(deps(at(t0, 61)), u, {})).toEqual({ ok: true, contactsAlerted: 1 });

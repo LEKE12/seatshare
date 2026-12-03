@@ -200,7 +200,7 @@ grant execute on function public.fail_payout_attempt(uuid, timestamptz) to servi
 
 -- ---------- emergency SMS limit ----------
 
--- One row per batch of emergency SMS sent (contacts and admins together). Service only.
+-- One row per batch of emergency SMS sent to a user's contacts (staff SMS to admins is not limited). Service only.
 create table public.emergency_sms_log (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles on delete cascade,
@@ -210,7 +210,7 @@ create index emergency_sms_log_user_idx on public.emergency_sms_log (user_id, se
 alter table public.emergency_sms_log enable row level security;
 revoke all on public.emergency_sms_log from anon, authenticated;
 
--- True unless the user already sent 3 emergency SMS batches in the 60 minutes before p_now.
+-- True unless the user already sent 3 emergency contact SMS batches in the 60 minutes before p_now.
 create function public.can_send_emergency_sms(p_user uuid, p_now timestamptz) returns boolean
 language sql stable security definer set search_path = '' as $$
   select count(*) < 3 from public.emergency_sms_log
