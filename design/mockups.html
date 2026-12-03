@@ -1,0 +1,144 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+:root{--g:#0E5E4A;--g2:#E7F3EE;--y:#FFC72C;--y2:#FFF6D6;--ink:#16201C;--mut:#5D6B66;--line:#E3E8E6;--red:#D92D20}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Inter,Helvetica,Arial,sans-serif;background:#d9dedc;color:var(--ink);padding:28px;display:flex;gap:28px;align-items:flex-start}
+.ph{width:375px;height:780px;background:#F6F8F7;border-radius:34px;overflow:hidden;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;flex-direction:column}
+.cap{font:600 14px sans-serif;text-align:center;margin-bottom:10px;color:#333}
+.col{display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:20px;letter-spacing:-.3px;display:flex;align-items:center;gap:7px}
+.logo i{width:26px;height:26px;border-radius:8px;background:var(--y);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;color:var(--ink)}
+.logo b{color:var(--g)}
+.av{width:34px;height:34px;border-radius:50%;background:#C9D6D1;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--g)}
+.body{flex:1;overflow:hidden;padding:16px}
+.nav{display:flex;justify-content:space-around;background:#fff;border-top:1px solid var(--line);padding:8px 0 16px}
+.nav div{font-size:10.5px;color:var(--mut);text-align:center;width:64px}
+.nav div span{display:block;font-size:19px;margin-bottom:2px}
+.nav .on{color:var(--g);font-weight:700}
+.hero{background:var(--g);color:#fff;margin:-16px -16px 0;padding:22px 18px 70px}
+.hero h1{font-size:25px;line-height:1.15;letter-spacing:-.4px}
+.hero p{opacity:.85;font-size:14px;margin-top:6px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px}
+.search{margin-top:-56px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.fld{display:flex;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.fld:last-of-type{border:0}
+.dot{width:10px;height:10px;border-radius:50%;border:2.5px solid var(--g)}
+.dot.f{background:var(--g)}
+.btn{display:block;text-align:center;background:var(--g);color:#fff;font-weight:700;border-radius:12px;padding:13px;font-size:15px}
+.btn.y{background:var(--y);color:var(--ink)}
+.btn.o{background:#fff;color:var(--g);border:1.5px solid var(--g)}
+.h2{font-weight:700;font-size:16px;margin:18px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--g2);color:var(--g)}
+.chip.y{background:var(--y2);color:#8A6100}
+.chip.p{background:#FBEAF3;color:#A1246B}
+.mut{color:var(--mut);font-size:13px}
+.ride{display:flex;gap:12px;margin-bottom:10px}
+.times{display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:14px;width:44px}
+.line{width:12px;display:flex;flex-direction:column;align-items:center}
+.line .bar{flex:1;width:2px;background:var(--g);margin:2px 0}
+.stops{flex:1;display:flex;flex-direction:column;justify-content:space-between;font-size:14px;gap:14px}
+.price{text-align:right;font-weight:800;font-size:18px}
+.drv{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.star{color:#E0A800}
+.code{font-size:46px;font-weight:800;letter-spacing:10px;color:var(--g);text-align:center}
+.sos{background:var(--red);color:#fff;font-weight:800;border-radius:14px;padding:14px;text-align:center;font-size:16px}
+.map{height:150px;border-radius:16px;background:linear-gradient(135deg,#DDE9E4 25%,#E9F0ED 25%,#E9F0ED 50%,#DDE9E4 50%,#DDE9E4 75%,#E9F0ED 75%);background-size:28px 28px;position:relative;border:1px solid var(--line)}
+.tl{position:relative;padding-left:22px}
+.tl div{position:relative;padding:0 0 14px;font-size:14px}
+.tl div:before{content:"";position:absolute;left:-18px;top:4px;width:10px;height:10px;border-radius:50%;background:#fff;border:2.5px solid var(--g)}
+.tl div.done:before{background:var(--g)}
+.tl div:after{content:"";position:absolute;left:-12px;top:16px;bottom:-2px;width:2px;background:var(--g)}
+.tl div:last-child:after{display:none}
+.row{display:flex;justify-content:space-between;align-items:center}
+</style></head><body>
+
+<div class="col"><div class="cap">1 · Home</div><div class="ph">
+<div class="top"><div class="logo"><i>🚗</i>Seat<b>Share</b></div><div class="av">AO</div></div>
+<div class="body">
+ <div class="hero"><h1>Share the ride.<br>Split the cost.</h1><p>Verified drivers and passengers going your way across Lagos.</p></div>
+ <div class="card search">
+  <div class="fld"><span class="dot"></span>Ikeja</div>
+  <div class="fld"><span class="dot f"></span>Marina</div>
+  <div class="fld">📅 Tomorrow, Fri 4 Dec · 06:30</div>
+  <div class="btn" style="margin-top:10px">Find a ride</div>
+ </div>
+ <div class="h2">Your next ride</div>
+ <div class="card"><div class="row"><b>Tomorrow · 06:52</b><span class="chip">Confirmed</span></div>
+  <div class="mut" style="margin-top:4px">Maryland → Obalende · with Bisi L.</div></div>
+ <div class="h2">Why SeatShare</div>
+ <div style="display:flex;gap:8px">
+  <div class="card" style="flex:1;padding:10px;font-size:12.5px">✅<br><b>Everyone verified</b><br><span class="mut">ID checked</span></div>
+  <div class="card" style="flex:1;padding:10px;font-size:12.5px">💸<br><b>Below bus fare</b><br><span class="mut">Fair per-km price</span></div>
+  <div class="card" style="flex:1;padding:10px;font-size:12.5px">🛡️<br><b>Live sharing</b><br><span class="mut">SOS built in</span></div>
+ </div>
+</div>
+<div class="nav"><div class="on"><span>🔍</span>Find</div><div><span>➕</span>Offer</div><div><span>🎫</span>My trips</div><div><span>💬</span>Messages</div><div><span>👤</span>Profile</div></div>
+</div></div>
+
+<div class="col"><div class="cap">2 · Search results</div><div class="ph">
+<div class="top"><div style="font-weight:700">Ikeja → Marina</div><div class="mut">Fri 4 Dec</div></div>
+<div class="body">
+ <div style="display:flex;gap:6px;margin-bottom:12px"><span class="chip">3 rides</span><span class="chip p">♀ Women drivers only</span></div>
+ <div class="card" style="margin-bottom:12px">
+  <div class="ride"><div class="times"><span>06:52</span><span>07:40</span></div>
+   <div class="line"><span class="dot"></span><span class="bar"></span><span class="dot f"></span></div>
+   <div class="stops"><span>Maryland <span class="mut">· 0.8 km from you</span></span><span>Marina</span></div>
+   <div><div class="price">₦1,850</div><div class="mut" style="text-align:right">2 seats left</div></div></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="chip y">Save ₦650 vs bus</span><span class="chip">❄ AC</span><span class="chip">⚡ Instant</span></div>
+  <div class="drv"><div class="av">BL</div><div style="flex:1"><b>Bisi L.</b> <span class="chip" style="padding:1px 6px">✔ Verified</span><div class="mut"><span class="star">★</span> 4.9 · 38 rides · Silver Corolla</div></div></div>
+ </div>
+ <div class="card" style="margin-bottom:12px">
+  <div class="ride"><div class="times"><span>07:15</span><span>08:05</span></div>
+   <div class="line"><span class="dot"></span><span class="bar"></span><span class="dot f"></span></div>
+   <div class="stops"><span>Ikeja <span class="mut">· 0.2 km</span></span><span>Marina</span></div>
+   <div><div class="price">₦2,000</div><div class="mut" style="text-align:right">1 seat left</div></div></div>
+  <div style="display:flex;gap:6px;margin-bottom:8px"><span class="chip y">Save ₦500 vs bus</span><span class="chip">🙋 Driver approves</span></div>
+  <div class="drv"><div class="av">TK</div><div style="flex:1"><b>Tunde K.</b> <span class="chip" style="padding:1px 6px">✔ Verified</span><div class="mut">New driver · Black Camry</div></div></div>
+ </div>
+ <div class="mut" style="text-align:center">+ ₦100 booking fee at checkout</div>
+</div>
+<div class="nav"><div class="on"><span>🔍</span>Find</div><div><span>➕</span>Offer</div><div><span>🎫</span>My trips</div><div><span>💬</span>Messages</div><div><span>👤</span>Profile</div></div>
+</div></div>
+
+<div class="col"><div class="cap">3 · Trip page</div><div class="ph">
+<div class="top"><div style="font-weight:700">← Ride details</div><div></div></div>
+<div class="body">
+ <div class="card">
+  <div class="mut">Friday 4 December</div>
+  <div class="tl" style="margin-top:10px">
+   <div class="done"><b>06:45</b> Ikeja <span class="mut">· start</span></div>
+   <div><b>06:52 Maryland</b> <span class="chip">Your pickup</span></div>
+   <div class="mut">07:10 Yaba</div>
+   <div class="mut">07:25 Obalende</div>
+   <div><b>07:40 Marina</b> <span class="chip">Your drop-off</span></div>
+  </div>
+ </div>
+ <div class="card" style="margin-top:12px"><div class="drv" style="border:0;padding:0;margin:0"><div class="av" style="width:46px;height:46px">BL</div><div style="flex:1"><b>Bisi Lawal</b><div class="mut"><span class="star">★</span> 4.9 · 38 rides · ID verified</div><div class="mut">Silver Toyota Corolla · LND 123 AB</div></div></div>
+  <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><span class="chip">🚭 No smoking</span><span class="chip">❄ AC</span><span class="chip">🤫 Quiet ride</span></div></div>
+ <div class="card" style="margin-top:12px">
+  <div class="row mut"><span>Seat</span><span>₦1,850</span></div>
+  <div class="row mut" style="margin-top:4px"><span>Booking fee</span><span>₦100</span></div>
+  <div class="row" style="margin-top:8px;font-weight:800;font-size:17px"><span>Total</span><span>₦1,950</span></div>
+  <div style="margin-top:8px"><span class="chip y">₦650 cheaper than the bus</span></div>
+ </div>
+</div>
+<div style="padding:12px 16px 20px;background:#fff;border-top:1px solid var(--line)"><div class="row" style="gap:10px"><div class="btn o" style="flex:1">Whole week</div><div class="btn" style="flex:1.4">Book seat · ₦1,950</div></div></div>
+</div></div>
+
+<div class="col"><div class="cap">4 · Trip day (passenger)</div><div class="ph">
+<div class="top"><div style="font-weight:700">Today's ride</div><span class="chip">● Driver on the way</span></div>
+<div class="body">
+ <div class="map"><div style="position:absolute;left:46%;top:40%;background:var(--g);color:#fff;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:700">🚗 Bisi · 4 min</div></div>
+ <div class="card" style="margin-top:12px;text-align:center">
+  <div class="mut">Your boarding code</div>
+  <div class="code">4821</div>
+  <div class="mut">Tell Bisi this code when you get in</div>
+ </div>
+ <div class="card" style="margin-top:12px"><div class="row"><div><b>Pickup 06:52 · Maryland</b><div class="mut">Silver Corolla · LND 123 AB</div></div><div class="av">💬</div></div></div>
+ <div style="display:flex;gap:10px;margin-top:12px"><div class="btn o" style="flex:1">📍 Share live trip</div></div>
+ <div class="sos" style="margin-top:12px">🚨 Emergency</div>
+ <div class="mut" style="text-align:center;margin-top:6px">Alerts Mum and our safety team with your location</div>
+</div>
+<div class="nav"><div><span>🔍</span>Find</div><div><span>➕</span>Offer</div><div class="on"><span>🎫</span>My trips</div><div><span>💬</span>Messages</div><div><span>👤</span>Profile</div></div>
+</div></div>
+</body></html>
