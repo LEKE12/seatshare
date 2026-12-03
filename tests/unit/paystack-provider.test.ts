@@ -250,6 +250,32 @@ describe('lookupRefund', () => {
     expect((await look()).status).toBe('success');
   });
 
+  it('with our stored providerRef, answers for exactly that refund, not a later same-amount one', async () => {
+    const list = {
+      status: true,
+      message: 'Refunds retrieved',
+      data: [
+        { id: 3018284, transaction: 4099260516, amount: 50000, status: 'failed', createdAt: '2026-12-02T10:00:05.000Z' },
+        { id: 3019000, transaction: 4099260516, amount: 50000, status: 'processing', createdAt: '2026-12-02T10:30:00.000Z' },
+        { id: 3019001, transaction: 4099260516, amount: 50000, status: 'processed', createdAt: '2026-12-02T10:40:00.000Z' },
+      ],
+    };
+    const byId = (providerRef?: string) =>
+      provider().lookupRefund({ reference: 'ss_0123456789abcdef01234567', refundRef: 'rf_1', amountKobo: 50000, claimedAt, providerRef });
+    listReply(list);
+    expect(await byId('3018284')).toEqual({ status: 'failed', providerRef: '3018284' });
+    listReply(list);
+    expect(await byId('3019000')).toEqual({ status: 'pending', providerRef: '3019000' });
+    listReply(list);
+    expect(await byId('9999999')).toEqual({ status: 'not_found' });
+    // Without a providerRef the amount/time match ranks the processed one first.
+    listReply(list);
+    expect(await byId()).toEqual({ status: 'success', providerRef: '3019001' });
+    // An entry with our id on another transaction does not count.
+    listReply({ ...list, data: [{ ...list.data[0], transaction: 5550001 }] });
+    expect(await byId('3018284')).toEqual({ status: 'not_found' });
+  });
+
   it('a refund created 59 s before the claim still matches; one 2 min before does not', async () => {
     listReply();
     expect((await look(50000, new Date('2026-12-02T10:01:04Z'))).status).toBe('pending');

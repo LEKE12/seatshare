@@ -149,6 +149,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
     refundRef: string;
     amountKobo: number;
     claimedAt: Date;
+    providerRef?: string;
   }): ReturnType<PaymentProvider['lookupRefund']> {
     // Each listed refund must be tied to this transaction by its own fields, so a refund for another transaction can
     // never match even if Paystack ignored the list filter. The list gives the transaction's id, so look it up first.
@@ -177,6 +178,18 @@ export class PaystackPaymentProvider implements PaymentProvider {
         return Number.isFinite(at) && at >= since;
       });
     // Most decisive first: any processed match means the money went back; any in-flight one means do not re-send.
+    // With our stored Paystack refund id, answer for exactly that refund: another refund of the same amount on the
+    // same transaction must not stand in for it.
+    if (input.providerRef) {
+      const own = list
+        .map(asRecord)
+        .filter((x): x is Record<string, unknown> => x !== null)
+        .filter(ours)
+        .find((x) => x.id !== undefined && x.id !== null && String(x.id) === input.providerRef);
+      if (!own) return { status: 'not_found' };
+      const status: LookupStatus = own.status === 'processed' ? 'success' : own.status === 'failed' ? 'failed' : 'pending';
+      return { status, providerRef: input.providerRef };
+    }
     const rank: Array<[LookupStatus, (s: unknown) => boolean]> = [
       ['success', (s) => s === 'processed'],
       ['pending', (s) => s !== 'processed' && s !== 'failed'],

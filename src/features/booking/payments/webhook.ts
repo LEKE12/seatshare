@@ -125,18 +125,19 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
   const { data: pay, error } = await db.from('payments').select('id, passenger_id').eq('reference', reference).maybeSingle();
   if (error) throw new Error(error.message);
   if (!pay) return;
-  // A refund.failed naming (by Paystack id) a refund we recorded as succeeded is about that refund, whatever is pending.
+  // A refund.failed naming (by Paystack id) one of our refunds is about that refund only, whatever else is pending:
+  // reverse it if we recorded it as succeeded, otherwise (already reversed or failed: a replay) do nothing.
   const paystackId = data.id === undefined || data.id === null || data.id === '' ? null : String(data.id);
   if (event === 'refund.failed' && paystackId) {
-    const { data: done, error: de } = await db
+    const { data: named, error: de } = await db
       .from('refunds')
-      .select('refund_ref, amount_kobo, created_at, provider_ref')
+      .select('refund_ref, amount_kobo, created_at, provider_ref, status')
       .eq('payment_id', pay.id)
-      .eq('status', 'succeeded')
       .eq('provider_ref', paystackId);
     if (de) throw new Error(de.message);
-    if (done && done.length === 1) {
-      await reverseOne(deps, reference, done[0]);
+    if (named && named.length > 0) {
+      const done = named.filter((x) => x.status === 'succeeded');
+      if (done.length === 1) await reverseOne(deps, reference, done[0]);
       return;
     }
   }
@@ -205,13 +206,16 @@ async function reverseSucceeded(
 async function reverseOne(
   deps: Deps,
   reference: string,
-  r: { refund_ref: unknown; amount_kobo: unknown; created_at: unknown },
+  r: { refund_ref: unknown; amount_kobo: unknown; created_at: unknown; provider_ref?: unknown },
 ): Promise<void> {
+  // With our stored Paystack id the lookup answers for exactly this refund; amount + time only when there is none.
+  const providerRef = typeof r.provider_ref === 'string' && r.provider_ref ? r.provider_ref : undefined;
   const found = await deps.payments.lookupRefund({
     reference,
     refundRef: r.refund_ref as string,
     amountKobo: Number(r.amount_kobo),
     claimedAt: new Date(r.created_at as string),
+    providerRef,
   });
   if (found.status !== 'failed') {
     console.error(`paystack reports ${found.status} for refund ${r.refund_ref as string} after refund.failed: staff must check`);

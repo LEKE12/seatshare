@@ -376,11 +376,26 @@ describe('Paystack webhook', () => {
     if (error) throw error;
     expect((await refundRow(second)).status).toBe('pending');
 
+    // Paystack failed the first refund, and a later same-amount refund on the same transaction is already in flight
+    // (processing) or done (processed): the confirmation must look at our refund (id 3018284), not the newer ones.
     status = 'failed';
-    expect((await webhook({ event: 'refund.failed', data: { transaction_reference: r.reference, amount: 50000, id: 3018284 } })).status).toBe(200);
+    routes.length = 0;
+    onRefunds(r.reference, () => [
+      { id: 3018284, amount: 50000, status: 'failed', createdAt: new Date(NOW.getTime() + 5000).toISOString() },
+      { id: 3019000, amount: 50000, status: 'processing', createdAt: new Date(later.getTime() + 5000).toISOString() },
+      { id: 3019001, amount: 50000, status: 'processed', createdAt: new Date(later.getTime() + 9000).toISOString() },
+    ]);
+    const failed = { event: 'refund.failed', data: { transaction_reference: r.reference, amount: 50000, id: 3018284 } };
+    const res = await Promise.all([webhook(failed), webhook(failed)]);
+    expect(res.map((x) => x.status)).toEqual([200, 200]);
+    expect((await webhook(failed)).status).toBe(200);
     expect((await refundRow(r.refundRef)).status).toBe('failed');
     expect((await refundRow(second)).status).toBe('pending');
     expect(await owed(r.paymentId)).toBe(100000);
+    const { data: rows } = await db.from('ledger_entries').select('txn_id, debit_kobo, credit_kobo').eq('payment_id', r.paymentId);
+    // owed, refunded, owed again, one reversal
+    expect(new Set(rows!.map((x) => x.txn_id)).size).toBe(4);
+    expect(rows!.reduce((a, x) => a + Number(x.debit_kobo), 0)).toBe(rows!.reduce((a, x) => a + Number(x.credit_kobo), 0));
   });
 
   it('refund.failed with two same-amount succeeded refunds and no Paystack id is ambiguous: logged, nothing reversed', async () => {

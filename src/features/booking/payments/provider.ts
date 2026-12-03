@@ -30,12 +30,14 @@ export interface PaymentProvider {
   /**
    * Asks whether an earlier refund attempt landed. Called only when re-driving a stuck claim, never on the first send.
    * The provider may not take our refundRef, so it can match on the payment reference, amount and claim time instead.
+   * providerRef: the provider's id for this refund, when we stored one; the answer is then about that refund only.
    */
   lookupRefund(input: {
     reference: string;
     refundRef: string;
     amountKobo: number;
     claimedAt: Date;
+    providerRef?: string;
   }): Promise<{ status: LookupStatus; providerRef?: string }>;
   /** Asks whether an earlier transfer with this transferRef landed. Called only when re-driving a stuck payout. */
   lookupTransfer(transferRef: string): Promise<{ status: LookupStatus; providerRef?: string; reason?: string }>;
