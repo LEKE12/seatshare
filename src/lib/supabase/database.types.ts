@@ -258,6 +258,132 @@ export type Database = {
         };
         Relationships: [];
       };
+      company_email_codes: {
+        Row: {
+          code_hash: string;
+          company_id: string;
+          email: string;
+          expires_at: string;
+          id: string;
+          used_at: string | null;
+          user_id: string;
+          wrong_tries: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          code_hash: string;
+          company_id: string;
+          email: string;
+          expires_at: string;
+          id?: string;
+          used_at?: string | null;
+          user_id: string;
+          wrong_tries?: number;
+        };
+        Update: {
+          code_hash?: string;
+          company_id?: string;
+          email?: string;
+          expires_at?: string;
+          id?: string;
+          used_at?: string | null;
+          user_id?: string;
+          wrong_tries?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_email_codes_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_email_codes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "company_email_codes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      company_invites: {
+        Row: {
+          accepted_at: string | null;
+          accepted_by: string | null;
+          company_id: string;
+          created_at: string;
+          email: string;
+          expires_at: string;
+          invited_by: string;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          company_id: string;
+          created_at?: string;
+          email: string;
+          expires_at: string;
+          invited_by: string;
+          token_hash: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          company_id?: string;
+          created_at?: string;
+          email?: string;
+          expires_at?: string;
+          invited_by?: string;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_invites_accepted_by_fkey";
+            columns: ["accepted_by"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "company_invites_accepted_by_fkey";
+            columns: ["accepted_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_invites_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_invites_invited_by_fkey";
+            columns: ["invited_by"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "company_invites_invited_by_fkey";
+            columns: ["invited_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       company_members: {
         Row: {
           company_id: string;
@@ -1882,6 +2008,7 @@ export type Database = {
       };
     };
     Functions: {
+      _assert_can_join: { Args: { p_user: string }; Returns: undefined };
       _assign_boarding_code: { Args: { p_booking: string }; Returns: string };
       _cancel_instance: {
         Args: {
@@ -1901,6 +2028,15 @@ export type Database = {
         Returns: Json;
       };
       _is_active_admin: { Args: { p_user: string }; Returns: boolean };
+      _join_company: {
+        Args: {
+          p_company: string;
+          p_now: string;
+          p_user: string;
+          p_via: string;
+        };
+        Returns: undefined;
+      };
       _my_admin_company_ids: {
         Args: Record<PropertyKey, never>;
         Returns: string[];
@@ -1919,6 +2055,10 @@ export type Database = {
           p_fee: number;
         };
         Returns: number;
+      };
+      accept_invite: {
+        Args: { p_now: string; p_token_hash: string; p_user: string };
+        Returns: string;
       };
       admin_create_company: {
         Args: {
@@ -2074,6 +2214,15 @@ export type Database = {
         };
         Returns: string;
       };
+      create_invite: {
+        Args: {
+          p_admin: string;
+          p_email: string;
+          p_now: string;
+          p_token_hash: string;
+        };
+        Returns: undefined;
+      };
       decide_request: {
         Args: {
           p_approve: boolean;
@@ -2111,6 +2260,10 @@ export type Database = {
         Returns: Json;
       };
       expire_requests: { Args: { p_now: string }; Returns: number };
+      finish_email_join: {
+        Args: { p_code_hash: string; p_now: string; p_user: string };
+        Returns: string;
+      };
       finish_payout: {
         Args: {
           p_now: string;
@@ -2152,6 +2305,14 @@ export type Database = {
       };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      join_with_code: {
+        Args: { p_code: string; p_now: string; p_user: string };
+        Returns: string;
+      };
+      leave_company: {
+        Args: { p_now: string; p_user: string };
+        Returns: undefined;
+      };
       ledger_totals: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2214,6 +2375,10 @@ export type Database = {
       release_booking: {
         Args: { p_booking: string; p_now: string };
         Returns: number;
+      };
+      remove_member: {
+        Args: { p_admin: string; p_now: string; p_user: string };
+        Returns: undefined;
       };
       report_problem: {
         Args: {
@@ -2278,6 +2443,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      start_email_join: {
+        Args: {
+          p_code_hash: string;
+          p_email: string;
+          p_now: string;
+          p_user: string;
+        };
+        Returns: string;
+      };
       start_instance: {
         Args: { p_driver: string; p_instance: string; p_now: string };
         Returns: undefined;
@@ -2341,12 +2515,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2370,11 +2544,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2395,11 +2569,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2420,11 +2594,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2437,11 +2611,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }

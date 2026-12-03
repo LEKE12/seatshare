@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { messageForCode } from '@/lib/auth/account-status';
 import { canPostTrips } from '@/features/trips/queries';
+import { getMembership } from '@/features/companies/queries';
 import { Avatar, Button, Card, Chip } from '@/components/ui';
 import { logOutAction } from '@/features/auth/actions';
 
@@ -26,6 +27,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const { count: contacts } = await db
     .from('emergency_contacts').select('id', { count: 'exact', head: true }).eq('user_id', userId);
   const verified = p?.verification_status === 'verified';
+  const membership = verified ? await getMembership(db, userId) : null;
   const isDriver = verified && (await canPostTrips(db, userId)).ok;
   const photoUrl = p?.photo_path
     ? (await db.storage.from('avatars').createSignedUrl(p.photo_path, 3600)).data?.signedUrl
@@ -48,6 +50,11 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </Card>
           <Card className="divide-y divide-line !p-0">
             <LinkRow href="/profile/emergency-contacts">Emergency contacts ({contacts ?? 0})</LinkRow>
+            {membership ? (
+              <LinkRow href={membership.role === 'admin' ? '/company' : '/join'}>Company: {membership.companyName}</LinkRow>
+            ) : (
+              <LinkRow href="/join">Join your company</LinkRow>
+            )}
             <LinkRow href="/notifications">Notifications{unread ? ` (${unread} new)` : ''}</LinkRow>
             {isDriver ? (
               <LinkRow href="/drive">Drive</LinkRow>

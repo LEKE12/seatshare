@@ -28,6 +28,9 @@ describe('activeTab', () => {
     expect(activeTab('/messages/1')).toBe('messages');
     expect(activeTab('/profile')).toBe('profile');
     expect(activeTab('/notifications')).toBe('profile');
+    for (const p of ['/company', '/company/staff', '/company/invites', '/join', '/join/abc']) expect(activeTab(p)).toBe('profile');
+    expect(activeTab('/companyx')).toBeNull();
+    expect(activeTab('/joined')).toBeNull();
     expect(activeTab('/admin/users')).toBeNull();
     expect(activeTab('/')).toBeNull();
   });

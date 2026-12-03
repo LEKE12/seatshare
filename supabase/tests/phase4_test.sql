@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(41);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -70,6 +70,71 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a2","role":"authenticated"}';
 select is((select count(*)::int from public.companies), 0, 'removed member loses read access to the company');
 
+reset role;
+-- Task 2: joining, invites, removal.
+update public.profiles set verification_status = 'verified'
+  where id in ('00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-0000000004a3', '00000000-0000-0000-0000-0000000004a5');
+update public.companies set invite_code = 'ACMECODE', email_domains = '{acme.test}' where id = '00000000-0000-0000-0000-0000000004c1';
+
+select ok(not has_function_privilege('anon', 'public._assert_can_join(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._assert_can_join(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._assert_can_join(uuid)', 'execute'), '_assert_can_join is service_role only');
+select ok(not has_function_privilege('anon', 'public._join_company(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._join_company(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._join_company(uuid, uuid, text, timestamptz)', 'execute'), '_join_company is service_role only');
+select ok(not has_function_privilege('anon', 'public.join_with_code(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.join_with_code(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.join_with_code(uuid, text, timestamptz)', 'execute'), 'join_with_code is service_role only');
+select ok(not has_function_privilege('anon', 'public.start_email_join(uuid, text, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.start_email_join(uuid, text, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.start_email_join(uuid, text, text, timestamptz)', 'execute'), 'start_email_join is service_role only');
+select ok(not has_function_privilege('anon', 'public.finish_email_join(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.finish_email_join(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.finish_email_join(uuid, text, timestamptz)', 'execute'), 'finish_email_join is service_role only');
+select ok(not has_function_privilege('anon', 'public.create_invite(uuid, text, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.create_invite(uuid, text, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.create_invite(uuid, text, text, timestamptz)', 'execute'), 'create_invite is service_role only');
+select ok(not has_function_privilege('anon', 'public.accept_invite(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.accept_invite(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.accept_invite(uuid, text, timestamptz)', 'execute'), 'accept_invite is service_role only');
+select ok(not has_function_privilege('anon', 'public.remove_member(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.remove_member(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.remove_member(uuid, uuid, timestamptz)', 'execute'), 'remove_member is service_role only');
+select ok(not has_function_privilege('anon', 'public.leave_company(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.leave_company(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.leave_company(uuid, timestamptz)', 'execute'), 'leave_company is service_role only');
+select ok(not has_table_privilege('authenticated', 'public.company_email_codes', 'select')
+  and not has_table_privilege('anon', 'public.company_email_codes', 'select'), 'company_email_codes is service only');
+
+select throws_ok($$select public.join_with_code('00000000-0000-0000-0000-0000000004a4', 'ACMECODE', '2026-12-30 09:00+00')$$,
+  'P0001', 'NOT_VERIFIED', 'an unverified user cannot join');
+update public.profiles set verification_status = 'verified' where id = '00000000-0000-0000-0000-0000000004a4';
+select throws_ok($$select public.join_with_code('00000000-0000-0000-0000-0000000004a4', 'NOPE', '2026-12-30 09:00+00')$$,
+  'P0001', 'BAD_CODE', 'an unknown code is refused');
+select is(public.join_with_code('00000000-0000-0000-0000-0000000004a4', ' acmecode ', '2026-12-30 09:00+00'),
+  '00000000-0000-0000-0000-0000000004c1'::uuid, 'a verified user joins with the code (case and spaces ignored)');
+select is((select joined_via || '/' || role from public.company_members where user_id = '00000000-0000-0000-0000-0000000004a4'),
+  'code/staff', 'joined as staff via code');
+select throws_ok($$select public.join_with_code('00000000-0000-0000-0000-0000000004a4', 'ACMECODE', '2026-12-30 09:00+00')$$,
+  'P0001', 'IN_COMPANY', 'a member cannot join again');
+select throws_ok($$select public.create_invite('00000000-0000-0000-0000-0000000004a4', 'x@gmail.com', 'h1', '2026-12-30 09:00+00')$$,
+  'P0001', 'NOT_COMPANY_ADMIN', 'staff cannot invite');
+select lives_ok($$select public.create_invite('00000000-0000-0000-0000-0000000004a1', 'X@Gmail.com', 'h1', '2026-12-30 09:00+00')$$,
+  'a company admin can invite');
+select is(public.start_email_join('00000000-0000-0000-0000-0000000004a2', 'a2@Acme.test', 'goodhash', '2026-12-30 09:00+00'),
+  '00000000-0000-0000-0000-0000000004c1'::uuid, 'a removed member can start an email join');
+select is(public.finish_email_join('00000000-0000-0000-0000-0000000004a2', 'badhash', '2026-12-30 09:01+00'), null::uuid,
+  'a wrong code returns NULL');
+select is((select wrong_tries from public.company_email_codes where user_id = '00000000-0000-0000-0000-0000000004a2'), 1,
+  'the wrong try is counted (not rolled back)');
+select throws_ok($$select public.remove_member('00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000004a1', '2026-12-30 09:00+00')$$,
+  'P0001', 'SELF', 'an admin cannot remove themselves');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.company_invites), 1, 'company admin reads own company invites');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a3","role":"authenticated"}';
+select is((select count(*)::int from public.company_invites), 0, 'another company''s staff sees no invites');
 reset role;
 set local role anon;
 set local request.jwt.claims = '';
