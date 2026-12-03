@@ -1,0 +1,15 @@
+{
+  "event": "refund.processed",
+  "data": {
+    "status": "processed",
+    "transaction_reference": "ss_0123456789abcdef01234567",
+    "refund_reference": null,
+    "amount": 50000,
+    "currency": "NGN",
+    "processor": "mpgs_zen",
+    "customer": { "first_name": null, "last_name": null, "email": "p0123456789ab@pay.seatshare.ng" },
+    "integration": 463433,
+    "domain": "test",
+    "id": "3018284"
+  }
+}

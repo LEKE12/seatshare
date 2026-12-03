@@ -1,0 +1,5 @@
+{
+  "status": true,
+  "message": "Account number resolved",
+  "data": { "account_number": "0123456789", "account_name": "OKAFOR ADAEZE CHIOMA", "bank_id": 9 }
+}

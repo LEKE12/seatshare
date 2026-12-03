@@ -1,5 +1,6 @@
 import 'server-only';
 import { env } from '@/lib/env';
+import { PaystackBankResolver } from './paystack-bank-resolver';
 
 export type ResolveResult = { ok: true; accountName: string } | { ok: false; reason: 'not_found' | 'provider_error' };
 
@@ -25,5 +26,7 @@ export function getBankResolver(): BankResolver {
   switch (env.BANK_RESOLVER) {
     case 'fake':
       return new FakeBankResolver();
+    case 'paystack':
+      return new PaystackBankResolver(env.PAYSTACK_SECRET_KEY!);
   }
 }

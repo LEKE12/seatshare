@@ -714,6 +714,7 @@ export type Database = {
           licence_verified_at: string | null;
           make: string | null;
           model: string | null;
+          paystack_recipient_code: string | null;
           plate: string | null;
           rejection_reason: string | null;
           reviewed_at: string | null;
@@ -739,6 +740,7 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
           reviewed_at?: string | null;
@@ -763,6 +765,7 @@ export type Database = {
           licence_verified_at?: string | null;
           make?: string | null;
           model?: string | null;
+          paystack_recipient_code?: string | null;
           plate?: string | null;
           rejection_reason?: string | null;
           reviewed_at?: string | null;
@@ -2370,15 +2373,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      admin_update_settings: {
-        Args: {
-          p_admin: string;
-          p_now: string;
-          p_table: string;
-          p_values: Json;
-        };
-        Returns: undefined;
-      };
       admin_set_company_admin: {
         Args: {
           p_admin: string;
@@ -2394,6 +2388,15 @@ export type Database = {
           p_company: string;
           p_now: string;
           p_rule: Json;
+        };
+        Returns: undefined;
+      };
+      admin_update_settings: {
+        Args: {
+          p_admin: string;
+          p_now: string;
+          p_table: string;
+          p_values: Json;
         };
         Returns: undefined;
       };
@@ -2843,6 +2846,14 @@ export type Database = {
           visibility: string;
           women_only: boolean;
         }[];
+      };
+      set_paystack_recipient: {
+        Args: {
+          p_account_number: string;
+          p_bank_code: string;
+          p_recipient_code: string;
+        };
+        Returns: undefined;
       };
       set_user_status: {
         Args: {

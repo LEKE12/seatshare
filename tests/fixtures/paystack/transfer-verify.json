@@ -1,0 +1,23 @@
+{
+  "status": true,
+  "message": "Transfer retrieved",
+  "data": {
+    "amount": 150000,
+    "createdAt": "2026-12-02T10:00:01.000Z",
+    "currency": "NGN",
+    "domain": "test",
+    "failures": null,
+    "id": 860703114,
+    "integration": 463433,
+    "reason": "SeatShare payout",
+    "reference": "tr_7d2b1c3e-0000-4000-8000-000000000001",
+    "source": "balance",
+    "source_details": null,
+    "status": "success",
+    "titan_code": null,
+    "transfer_code": "TRF_1ptvuv321ahaa7q",
+    "transferred_at": "2026-12-02T10:00:30.000Z",
+    "updatedAt": "2026-12-02T10:00:30.000Z",
+    "recipient": { "recipient_code": "RCP_m7ljkv8leesep7p", "type": "nuban", "name": "BISI LAWAL", "details": { "account_number": "0123456789", "bank_code": "058", "bank_name": "Guaranty Trust Bank" } }
+  }
+}

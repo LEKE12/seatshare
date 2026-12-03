@@ -1,0 +1,22 @@
+{
+  "event": "transfer.failed",
+  "data": {
+    "amount": 150000,
+    "currency": "NGN",
+    "domain": "test",
+    "failures": null,
+    "id": 860703114,
+    "integration": { "id": 463433, "is_live": false, "business_name": "SeatShare" },
+    "reason": "SeatShare payout",
+    "reference": "tr_7d2b1c3e-0000-4000-8000-000000000001",
+    "source": "balance",
+    "source_details": null,
+    "status": "failed",
+    "titan_code": null,
+    "transfer_code": "TRF_1ptvuv321ahaa7q",
+    "transferred_at": null,
+    "recipient": { "recipient_code": "RCP_m7ljkv8leesep7p", "type": "nuban", "name": "BISI LAWAL" },
+    "createdAt": "2026-12-02T10:00:01.000Z",
+    "updatedAt": "2026-12-02T10:05:00.000Z"
+  }
+}

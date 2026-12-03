@@ -1,0 +1,15 @@
+{
+  "event": "charge.success",
+  "data": {
+    "id": 4099260516,
+    "domain": "test",
+    "status": "success",
+    "reference": "ss_0123456789abcdef01234567",
+    "amount": 150000,
+    "gateway_response": "Successful",
+    "paid_at": "2026-12-02T09:01:00.000Z",
+    "channel": "card",
+    "currency": "NGN",
+    "customer": { "email": "p0123456789ab@pay.seatshare.ng" }
+  }
+}

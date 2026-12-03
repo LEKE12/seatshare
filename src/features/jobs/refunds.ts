@@ -9,20 +9,25 @@ import type { Job, JobDeps } from "./run";
  */
 export const STALE_PENDING_MINUTES = 10;
 
+export type RefundClaim = Claim;
 type Claim = { refundRef: string; paymentId: string; amount: number; reference: string; passengerId: string };
 
-/** Sends a claimed refund to the provider and finalises it. Returns the kobo refunded (0 on provider failure). */
+/**
+ * Sends a claimed refund to the provider and finalises it. Returns the kobo refunded (0 on provider failure).
+ * An unknown outcome ('pending') leaves the claim pending: the stale re-drive asks lookupRefund before any re-send.
+ */
 async function driveRefund(deps: JobDeps, c: Claim): Promise<number> {
   const r = await deps.payments.refund({
     reference: c.reference,
     amountKobo: c.amount,
     refundRef: c.refundRef,
   });
+  if (r.status === "pending") return 0;
   return finaliseRefund(deps, c, r.status === "success", r.providerRef);
 }
 
 /** record_refund, then tells the passenger on success. Returns the kobo refunded (0 on failure). */
-async function finaliseRefund(deps: JobDeps, c: Claim, ok: boolean, providerRef: string | undefined): Promise<number> {
+export async function finaliseRefund(deps: JobDeps, c: Claim, ok: boolean, providerRef: string | undefined): Promise<number> {
   const { error } = await deps.db.rpc("record_refund", {
     p_refund_ref: c.refundRef,
     p_ok: ok,

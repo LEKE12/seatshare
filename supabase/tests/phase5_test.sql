@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(21);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -92,6 +92,23 @@ select ok(not has_function_privilege('anon', 'public.admin_update_settings(uuid,
   and not has_function_privilege('authenticated', 'public.admin_update_settings(uuid, text, jsonb, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.admin_update_settings(uuid, text, jsonb, timestamptz)', 'execute'),
   'admin_update_settings is service_role only');
+
+-- ---------- task 4: Paystack recipient cache ----------
+select ok(not has_function_privilege('anon', 'public.set_paystack_recipient(text, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.set_paystack_recipient(text, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.set_paystack_recipient(text, text, text)', 'execute'),
+  'set_paystack_recipient is service_role only');
+select ok(not has_function_privilege('anon', 'public.clear_paystack_recipient()', 'execute')
+  and not has_function_privilege('authenticated', 'public.clear_paystack_recipient()', 'execute')
+  and has_function_privilege('service_role', 'public.clear_paystack_recipient()', 'execute'),
+  'clear_paystack_recipient is service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public.set_paystack_recipient(text, text, text)'),
+       to_regprocedure('public.clear_paystack_recipient()'))),
+  2, 'the task 4 functions are security definer with search_path = ''''');
 
 select * from finish();
 rollback;

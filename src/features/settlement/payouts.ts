@@ -15,6 +15,7 @@ export type PayoutDeps = {
 export type PayoutOutcome = { ok: true } | { ok: false; message: string };
 
 const NOT_PAYABLE = "This driver has nothing payable right now.";
+const STILL_PENDING = "The bank transfer is still processing.";
 
 /**
  * Pays a driver's whole positive available balance (≥ minKobo) to their verified bank account.
@@ -76,8 +77,9 @@ export async function payoutDriver(
   return driveTransfer(deps, { payoutId: payoutId as string, driverId, amount, transferRef, bank: stored as Bank }, now);
 }
 
-type Bank = { bank_code: string; bank_account_number: string; bank_account_name: string };
+export type Bank = { bank_code: string; bank_account_number: string; bank_account_name: string };
 
+export type PayoutClaim = Claim;
 type Claim = { payoutId: string; driverId: string; amount: number; transferRef: string; bank: Bank };
 
 /**
@@ -92,11 +94,13 @@ async function driveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<Pay
     accountName: p.bank.bank_account_name,
     transferRef: p.transferRef,
   });
+  // Outcome unknown: the payout stays pending (money in transit) until the stale re-drive asks lookupTransfer.
+  if (r.status === "pending") return { ok: false, message: STILL_PENDING };
   return settleTransfer(deps, p, r.status === "success", r.reason, now);
 }
 
 /** finish_payout, then tells the driver. */
-async function settleTransfer(
+export async function settleTransfer(
   deps: PayoutDeps,
   p: Claim,
   ok: boolean,
@@ -135,8 +139,6 @@ async function settleTransfer(
   }
   return { ok: true };
 }
-
-const STILL_PENDING = "The bank transfer is still processing.";
 
 /**
  * Re-drives one claimed stale payout. The provider is asked first whether the earlier transfer landed: success or failed

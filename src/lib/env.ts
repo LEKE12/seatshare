@@ -6,15 +6,21 @@ const schema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   NIN_HASH_SECRET: z.string().min(16),
   IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
-  BANK_RESOLVER: z.enum(['fake']).default('fake'),
+  BANK_RESOLVER: z.enum(['fake', 'paystack']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake']).default('fake'),
-  PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  PAYMENT_PROVIDER: z.enum(['fake', 'paystack']).default('fake'),
   NOTIFIER: z.enum(['fake']).default('fake'),
   MAILER: z.enum(['fake']).default('fake'),
   PAYMENT_SECRET_KEY: z.string().min(16),
+  PAYSTACK_SECRET_KEY: z.string().optional(),
   APP_URL: z.string().url().default('http://localhost:3000'),
   APP_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CRON_SECRET: z.string().min(32).optional(),
+}).superRefine((e, ctx) => {
+  // A real provider's secret is required only when its enum selects it.
+  if ((e.PAYMENT_PROVIDER === 'paystack' || e.BANK_RESOLVER === 'paystack') && !e.PAYSTACK_SECRET_KEY?.startsWith('sk_')) {
+    ctx.addIssue({ code: 'custom', path: ['PAYSTACK_SECRET_KEY'], message: 'PAYSTACK_SECRET_KEY (sk_...) is required when Paystack is selected' });
+  }
 });
 
 export type Env = z.infer<typeof schema>;
@@ -53,10 +59,16 @@ export const env: Env = parseEnv({
   NOTIFIER: process.env.NOTIFIER,
   MAILER: process.env.MAILER,
   PAYMENT_SECRET_KEY: process.env.PAYMENT_SECRET_KEY,
+  PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
   APP_URL: process.env.APP_URL,
   APP_ENV: process.env.APP_ENV,
   CRON_SECRET: process.env.CRON_SECRET,
 });
+
+/** The key payment webhooks are signed with: Paystack signs with the secret key; the fake provider uses PAYMENT_SECRET_KEY. */
+export function webhookSecret(e: Pick<Env, 'PAYMENT_PROVIDER' | 'PAYMENT_SECRET_KEY' | 'PAYSTACK_SECRET_KEY'> = env): string {
+  return e.PAYMENT_PROVIDER === 'paystack' ? e.PAYSTACK_SECRET_KEY! : e.PAYMENT_SECRET_KEY;
+}
 
 export function isDevToolsEnabled(e: Pick<Env, 'APP_ENV'> = env): boolean {
   return e.APP_ENV !== 'production';

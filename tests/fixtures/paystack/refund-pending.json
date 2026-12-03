@@ -1,0 +1,22 @@
+{
+  "status": true,
+  "message": "Refund has been queued for processing",
+  "data": {
+    "transaction": { "id": 4099260516, "reference": "ss_0123456789abcdef01234567", "amount": 150000, "currency": "NGN" },
+    "integration": 463433,
+    "deducted_amount": 0,
+    "channel": null,
+    "merchant_note": "Refund for transaction ss_0123456789abcdef01234567",
+    "customer_note": "Refund for transaction ss_0123456789abcdef01234567",
+    "status": "pending",
+    "refunded_by": "ops@seatshare.ng",
+    "expected_at": "2026-12-11T09:00:00.000Z",
+    "currency": "NGN",
+    "domain": "test",
+    "amount": 50000,
+    "fully_deducted": false,
+    "id": 3018284,
+    "createdAt": "2026-12-02T10:00:05.000Z",
+    "updatedAt": "2026-12-02T10:00:05.000Z"
+  }
+}

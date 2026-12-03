@@ -11,16 +11,22 @@ export interface PaymentProvider {
     callbackUrl: string;
   }): Promise<{ authorizationUrl: string }>;
   verifyCharge(reference: string): Promise<{ status: ChargeStatus; amountKobo: number } | { status: 'not_found' }>;
-  /** Refunds to the original card. refundRef is our idempotency key: repeating a call with it returns the first outcome. */
-  refund(input: { reference: string; amountKobo: number; refundRef: string }): Promise<{ status: 'success' | 'failed'; providerRef?: string }>;
-  /** Pays out to a bank account. transferRef is our idempotency key: repeating a call with it returns the first outcome. */
+  /**
+   * Refunds to the original card. refundRef is our idempotency key: repeating a call with it returns the first outcome.
+   * 'pending': the outcome is unknown (timeout, 5xx). The claim must stay pending; the stale re-drive asks lookupRefund.
+   */
+  refund(input: { reference: string; amountKobo: number; refundRef: string }): Promise<{ status: 'success' | 'failed' | 'pending'; providerRef?: string }>;
+  /**
+   * Pays out to a bank account. transferRef is our idempotency key: repeating a call with it returns the first outcome.
+   * 'pending': the outcome is unknown (timeout, 5xx). The payout must stay pending; the stale re-drive asks lookupTransfer.
+   */
   transfer(input: {
     amountKobo: number;
     bankCode: string;
     accountNumber: string;
     accountName: string;
     transferRef: string;
-  }): Promise<{ status: 'success' | 'failed'; providerRef?: string; reason?: string }>;
+  }): Promise<{ status: 'success' | 'failed' | 'pending'; providerRef?: string; reason?: string }>;
   /**
    * Asks whether an earlier refund attempt landed. Called only when re-driving a stuck claim, never on the first send.
    * The provider may not take our refundRef, so it can match on the payment reference, amount and claim time instead.
