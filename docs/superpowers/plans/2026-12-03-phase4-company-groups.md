@@ -50,6 +50,14 @@
   - **Low-balance warning:** to company admins when prepaid available < ₦10,000 (1,000,000 kobo), at most once per 24 h.
 - **Payments:** prepaid top-up minimum ₦10,000. Invoice payment is the full amount due.
 
+### UI (added after the UI refresh, which landed on master before Phase 4)
+- Every new or changed page uses the shared kit in `src/components/ui` (Button, Card, Chip, fieldClass/labelClass, Avatar, RouteLine, EmptyState, PageHeader) and the theme tokens. No raw hex, no new npm dependencies. Follow the look of `src/app/bookings` and `src/app/drive`; phone-first `max-w-md` column, admin pages `max-w-3xl`, no sideways scroll at 360 px.
+- Red (`danger`) only for destructive actions and emergencies. Company/group badges use the `brand` Chip tone; subsidy amounts use the `accent` tone.
+- Navigation: `/company/*` and `/join*` map to the Profile tab in `activeTab` (`src/components/shell/nav-model.ts`, update its unit test). Members get a "Company" link row on `/profile`; `/admin/companies` joins the admin chip menu in `src/app/admin/layout.tsx`.
+- Accessible names used by existing e2e specs stay identical; new controls must not reuse the bottom-nav names (Find, Offer, My trips, Messages, Profile) or "Account"/"Log in".
+- Bus saving with a subsidy: the "Save ₦X vs bus" figure compares the bus fare with what the passenger actually pays. Call `busSavingKobo(segmentM, seatPriceKobo − subsidyKobo, bookingFeeKobo, settings)` (fee ₦0 on member group bookings). A fully subsidised ride shows the saving too.
+- Each task that adds or changes pages takes 375×780 screenshots with `node scripts/ui-screens.mjs` after `pnpm db:reset && pnpm demo:seed`, saves them to the report directory (not the repo) and looks at them. Task 8 adds the new screens to `design/screens/` and extends `tests/e2e/ui.spec.ts`'s overflow list with `/company`, `/company/billing` and `/join`.
+
 ## Review Focus
 
 1. **Prepaid runs out mid-booking.** In a week booking where the prepaid balance covers only some days, subsidy applies day by day in date order until the available balance is used. Remaining days are full price. The quote says so, e.g. "Company covers 3 of 5 days". → Task 4 test.
