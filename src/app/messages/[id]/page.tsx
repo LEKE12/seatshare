@@ -37,6 +37,7 @@ export default async function ThreadPage({
       <Thread
         conversationId={id}
         userId={userId}
+        role={header.role}
         initial={ordered.map((m) => ({
           id: m.id,
           senderId: m.sender_id,

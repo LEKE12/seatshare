@@ -7,18 +7,18 @@ import { sendMessageAction } from "@/features/chat/actions";
 import { QUICK_MESSAGES } from "@/features/tripday/quick-texts";
 import { OFF_APP_WARNING } from "@/features/chat/mask";
 
-// The thread does not know the viewer's role, so offer the shared quick replies for both.
-const QUICK = Array.from(new Set([...QUICK_MESSAGES.passenger, ...QUICK_MESSAGES.driver]));
 
 type Msg = { id: string; senderId: string; body: string; flagged: boolean };
 
 export function Thread({
   conversationId,
   userId,
+  role,
   initial,
 }: {
   conversationId: string;
   userId: string;
+  role: "driver" | "passenger";
   initial: Msg[];
 }) {
   const [messages, setMessages] = useState<Msg[]>(initial);
@@ -137,7 +137,7 @@ export function Thread({
       <div className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-white md:bottom-0">
         <div className="mx-auto max-w-md space-y-2 p-3">
           <div className="flex gap-2 overflow-x-auto">
-            {QUICK.map((t) => (
+            {QUICK_MESSAGES[role].map((t) => (
               <button
                 key={t}
                 type="button"

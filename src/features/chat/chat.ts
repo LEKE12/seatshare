@@ -372,7 +372,7 @@ export async function getConversationHeader(
   db: SupabaseClient,
   userId: string,
   conversationId: string,
-): Promise<{ otherName: string; route: string } | null> {
+): Promise<{ otherName: string; route: string; role: "driver" | "passenger" } | null> {
   if (!UUID.test(String(conversationId))) return null;
   const { data: c } = await db
     .from("conversations")
@@ -397,5 +397,6 @@ export async function getConversationHeader(
   return {
     otherName: displayName(p ?? undefined),
     route: s.length ? `${s[0].name} → ${s[s.length - 1].name}` : "",
+    role: c.driver_id === userId ? "driver" : "passenger",
   };
 }
