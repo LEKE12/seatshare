@@ -3,6 +3,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { displayName } from '@/features/chat/chat';
+import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { retryPayoutAction } from '@/features/settlement/actions';
 
 export const dynamic = 'force-dynamic';
@@ -20,9 +21,9 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
   } catch (err) {
     console.error('money page load failed:', err);
     return (
-      <main className="mx-auto w-full max-w-3xl p-4">
-        <h1 className="text-2xl font-semibold">Money</h1>
-        <p role="alert" className="mt-2 text-red-700">Couldn&apos;t load money data. Try again.</p>
+      <main className="mx-auto w-full max-w-3xl space-y-4 p-4">
+        <PageHeader title="Money" />
+        <p role="alert" className="text-sm font-medium text-danger">Couldn&apos;t load money data. Try again.</p>
       </main>
     );
   }
@@ -38,68 +39,92 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
   };
   const when = (iso: string) => `${lagosDate(new Date(iso))} ${lagosTime(new Date(iso))}`;
 
+  const owedTotal = Number(owedSummary.total_kobo);
+  const stat = 'text-xl font-bold';
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 p-4">
-      <h1 className="text-2xl font-semibold">Money</h1>
-      {sp.e && <p role="alert" className="text-sm text-red-700">That payout could not be retried.</p>}
-      {sp.retried && <p role="status" className="text-sm">Payout sent.</p>}
+      <PageHeader title="Money" />
+      {sp.e && <p role="alert" className="text-sm font-medium text-danger">That payout could not be retried.</p>}
+      {sp.retried && <p role="status" className="text-sm font-medium text-brand">Payout sent.</p>}
 
-      <section>
-        <h2 className="text-lg font-medium">Ledger</h2>
-        {balanced
-          ? <p role="status" className="mt-1 font-medium text-green-700">Balanced ✓ ({formatNaira(totalDebit)} debits = {formatNaira(totalCredit)} credits)</p>
-          : <p role="alert" className="mt-1 font-medium text-red-700">Mismatch: debits {formatNaira(totalDebit)} vs credits {formatNaira(totalCredit)} (difference {formatNaira(totalDebit - totalCredit)})</p>}
-        <table className="mt-2 w-full text-sm">
-          <thead><tr className="text-left"><th>Account</th><th className="text-right">Debits</th><th className="text-right">Credits</th><th className="text-right">Balance</th></tr></thead>
-          <tbody>
-            {ACCOUNTS.map((a) => {
-              const d = debit.get(a) ?? 0;
-              const c = credit.get(a) ?? 0;
-              // paystack_cash grows by debit; every other account is a liability that grows by credit.
-              const balance = a === 'paystack_cash' ? d - c : c - d;
-              return <tr key={a} className="border-t"><td>{a}</td><td className="text-right">{formatNaira(d)}</td><td className="text-right">{formatNaira(c)}</td><td className="text-right font-medium">{formatNaira(balance)}</td></tr>;
-            })}
-          </tbody>
-        </table>
+      <section className="grid grid-cols-2 gap-3">
+        <Card>
+          <p className="text-xs text-muted">Platform fees</p>
+          <p className={stat}>{formatNaira((credit.get('platform_fees') ?? 0) - (debit.get('platform_fees') ?? 0))}</p>
+        </Card>
+        <Card>
+          <p className="text-xs text-muted">Owed to drivers</p>
+          <p className={stat}>{formatNaira((credit.get('driver_payable') ?? 0) - (debit.get('driver_payable') ?? 0) + (credit.get('driver_available') ?? 0) - (debit.get('driver_available') ?? 0))}</p>
+        </Card>
+        <Card>
+          <p className="text-xs text-muted">Refunds owed</p>
+          <p className={stat}>{formatNaira(owedTotal)}</p>
+        </Card>
+        <Card>
+          <p className="text-xs text-muted">Pending / failed payouts</p>
+          <p className={stat}>{payouts.length}</p>
+        </Card>
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Pending and failed payouts</h2>
-        {payouts.length === 0 ? <p className="mt-1 text-sm">None.</p> : (
-          <ul className="mt-2 divide-y rounded border">
+        <h2 className="text-lg font-semibold">Ledger</h2>
+        {balanced
+          ? <p role="status" className="mt-1 font-semibold text-brand">Balanced ✓ ({formatNaira(totalDebit)} debits = {formatNaira(totalCredit)} credits)</p>
+          : <p role="alert" className="mt-1 font-semibold text-danger">Mismatch: debits {formatNaira(totalDebit)} vs credits {formatNaira(totalCredit)} (difference {formatNaira(totalDebit - totalCredit)})</p>}
+        <Card className="mt-2 overflow-x-auto !p-0">
+          <table className="w-full text-xs md:text-sm">
+            <thead><tr className="text-left text-muted"><th className="p-2 font-medium md:p-3">Account</th><th className="p-2 text-right font-medium md:p-3">Debits</th><th className="p-2 text-right font-medium md:p-3">Credits</th><th className="p-2 text-right font-medium md:p-3">Balance</th></tr></thead>
+            <tbody>
+              {ACCOUNTS.map((a) => {
+                const d = debit.get(a) ?? 0;
+                const c = credit.get(a) ?? 0;
+                // paystack_cash grows by debit; every other account is a liability that grows by credit.
+                const balance = a === 'paystack_cash' ? d - c : c - d;
+                return <tr key={a} className="border-t border-line"><td className="p-2 [overflow-wrap:anywhere] md:p-3">{a}</td><td className="p-2 text-right md:p-3">{formatNaira(d)}</td><td className="p-2 text-right md:p-3">{formatNaira(c)}</td><td className="p-2 text-right font-semibold md:p-3">{formatNaira(balance)}</td></tr>;
+              })}
+            </tbody>
+          </table>
+        </Card>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold">Pending and failed payouts</h2>
+        {payouts.length === 0 ? <p className="mt-1 text-sm text-muted">None.</p> : (
+          <ul className="mt-2 space-y-2">
             {payouts.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                <span>
-                  {displayName(profiles.find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {p.status} · {when(p.created_at)}{p.status === 'pending' && ` · pending for ${age(p.created_at)}`}
-                  {p.failure_reason && <span className="block text-red-700">{p.failure_reason}</span>}
+              <Card as="li" key={p.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0">
+                  <span className="mr-2"><Chip tone={p.status === 'failed' ? 'danger' : 'accent'}>{p.status}</Chip></span>
+                  {displayName(profiles.find((x) => x.id === p.driver_id))} · {formatNaira(Number(p.amount_kobo))} · {when(p.created_at)}{p.status === 'pending' && ` · pending for ${age(p.created_at)}`}
+                  {p.failure_reason && <span className="block text-danger">{p.failure_reason}</span>}
                 </span>
                 {p.status === 'failed' && latest.get(p.driver_id) === p.id && (
                   <form action={retryPayoutAction}>
                     <input type="hidden" name="driver" value={p.driver_id} />
-                    <button type="submit" className="rounded border px-3 py-1">Retry</button>
+                    <Button type="submit" variant="outline" className="!px-3 !py-2">Retry</Button>
                   </form>
                 )}
-              </li>
+              </Card>
             ))}
           </ul>
         )}
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Refunds owed</h2>
-        {Number(owedSummary.payments_owed) === 0 ? <p className="mt-1 text-sm">Nothing owed.</p> : (
+        <h2 className="text-lg font-semibold">Refunds owed</h2>
+        {Number(owedSummary.payments_owed) === 0 ? <p className="mt-1 text-sm text-muted">Nothing owed.</p> : (
           <>
-          <p className="mt-1 text-sm font-medium">{formatNaira(Number(owedSummary.total_kobo))} owed across {Number(owedSummary.payments_owed)} payments{owedList.length < Number(owedSummary.payments_owed) && ` (showing ${owedList.length} of ${Number(owedSummary.payments_owed)})`}</p>
-          <ul className="mt-2 divide-y rounded border">
-            {owedList.map((o) => <li key={o.payment_id} className="flex justify-between p-3 text-sm"><span>Payment {o.payment_id.slice(0, 8)}</span><span>{formatNaira(Number(o.owed_kobo))}</span></li>)}
+          <p className="mt-1 text-sm font-semibold">{formatNaira(owedTotal)} owed across {Number(owedSummary.payments_owed)} payments{owedList.length < Number(owedSummary.payments_owed) && ` (showing ${owedList.length} of ${Number(owedSummary.payments_owed)})`}</p>
+          <ul className="mt-2 space-y-2">
+            {owedList.map((o) => <Card as="li" key={o.payment_id} className="flex justify-between gap-2 text-sm"><span>Payment {o.payment_id.slice(0, 8)}</span><span className="font-semibold">{formatNaira(Number(o.owed_kobo))}</span></Card>)}
           </ul>
           </>
         )}
         {refunds.length > 0 && (
           <>
-            <h3 className="mt-3 text-sm font-medium">Pending or failed refunds</h3>
-            <ul className="mt-1 divide-y rounded border">
-              {refunds.map((r) => <li key={r.id} className="flex justify-between p-3 text-sm"><span>Payment {r.payment_id.slice(0, 8)} · {r.status} · {when(r.created_at)}{r.status === 'pending' && ` · pending for ${age(r.created_at)}`}</span><span>{formatNaira(Number(r.amount_kobo))}</span></li>)}
+            <h3 className="mt-3 text-sm font-semibold">Pending or failed refunds</h3>
+            <ul className="mt-1 space-y-2">
+              {refunds.map((r) => <Card as="li" key={r.id} className="flex justify-between gap-2 text-sm"><span className="min-w-0 break-words">Payment {r.payment_id.slice(0, 8)} · {r.status} · {when(r.created_at)}{r.status === 'pending' && ` · pending for ${age(r.created_at)}`}</span><span className="font-semibold">{formatNaira(Number(r.amount_kobo))}</span></Card>)}
             </ul>
           </>
         )}

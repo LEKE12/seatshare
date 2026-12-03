@@ -3,6 +3,16 @@ import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { messageForCode } from '@/lib/auth/account-status';
 import { canPostTrips } from '@/features/trips/queries';
+import { Avatar, Button, Card, Chip } from '@/components/ui';
+
+function LinkRow({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="flex items-center justify-between gap-3 px-4 py-3.5 text-[15px] font-semibold">
+      <span>{children}</span>
+      <span aria-hidden="true" className="text-muted">›</span>
+    </Link>
+  );
+}
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { userId, phone } = await requireUser();
@@ -20,46 +30,38 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     ? (await db.storage.from('avatars').createSignedUrl(p.photo_path, 3600)).data?.signedUrl
     : undefined;
 
+  const name = [p?.first_name, p?.last_name].filter(Boolean).join(' ');
   return (
-    <main className="mx-auto w-full max-w-sm p-6">
-      <h1 className="text-2xl font-semibold">Your profile</h1>
-      {notice && <p role="alert" className="mt-2 text-red-700">{notice}</p>}
-      <p className="mt-2 text-gray-600">Signed in as {phone}</p>
+    <main className="mx-auto w-full max-w-md space-y-4 p-4">
+      <h1 className="text-2xl font-bold tracking-tight">Your profile</h1>
+      {notice && <p role="alert" className="text-sm font-medium text-danger">{notice}</p>}
       {verified ? (
-        <section className="mt-6">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {photoUrl && <img src={photoUrl} alt="Your profile photo" className="h-24 w-24 rounded-full object-cover" />}
-          <p className="mt-3 text-xl font-medium">{p?.first_name} {p?.last_name}</p>
-          <span className="mt-1 inline-block rounded bg-green-100 px-2 py-0.5 text-sm text-green-800">Verified</span>
-          <Link href="/search" className="mt-6 block w-full rounded border border-black p-3 text-center">
-            Find a ride
-          </Link>
-          <Link href="/notifications" className="mt-3 block w-full rounded border border-black p-3 text-center">
-            Notifications{unread ? ` (${unread} new)` : ''}
-          </Link>
-          <Link href="/messages" className="mt-3 block w-full rounded border border-black p-3 text-center">
-            Messages
-          </Link>
-          <Link href="/profile/emergency-contacts" className="mt-3 block w-full rounded border border-black p-3 text-center">
-            Emergency contacts ({contacts ?? 0})
-          </Link>
-          {isDriver ? (
-            <Link href="/drive" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
-              Drive
-            </Link>
-          ) : (
-            <Link href="/driver/apply" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
-              Become a driver
-            </Link>
-          )}
-        </section>
+        <>
+          <Card className="flex items-center gap-4">
+            <Avatar name={name || 'You'} photoUrl={photoUrl} size="lg" />
+            <div className="min-w-0">
+              <p className="break-words text-lg font-bold">{p?.first_name} {p?.last_name}</p>
+              <p className="break-words text-sm text-muted">Signed in as {phone}</p>
+              <div className="mt-1"><Chip tone="brand">Verified</Chip></div>
+            </div>
+          </Card>
+          <Card className="divide-y divide-line !p-0">
+            <LinkRow href="/profile/emergency-contacts">Emergency contacts ({contacts ?? 0})</LinkRow>
+            <LinkRow href="/notifications">Notifications{unread ? ` (${unread} new)` : ''}</LinkRow>
+            {isDriver ? (
+              <LinkRow href="/drive">Drive</LinkRow>
+            ) : (
+              <LinkRow href="/driver/apply">Become a driver</LinkRow>
+            )}
+          </Card>
+        </>
       ) : (
-        <section className="mt-6">
-          <p className="text-gray-700">Verify your identity to unlock driving.</p>
-          <Link href="/onboarding/verify" className="mt-3 block w-full rounded bg-black p-3 text-center text-white">
-            Verify now
-          </Link>
-        </section>
+        <Card>
+          <p className="text-sm text-muted">Signed in as {phone}</p>
+          <div className="mt-2"><Chip tone="accent">Not verified</Chip></div>
+          <p className="mt-3 text-muted">Verify your identity to unlock driving.</p>
+          <Button href="/onboarding/verify" full className="mt-3">Verify now</Button>
+        </Card>
       )}
     </main>
   );

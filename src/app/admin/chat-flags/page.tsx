@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { lagosDate, lagosTime } from "@/lib/time/lagos";
 import { listFlaggedSenders } from "@/features/chat/chat";
+import { Card, Chip, EmptyState, PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -9,23 +10,20 @@ export default async function ChatFlagsPage() {
   await requireAdmin();
   const rows = await listFlaggedSenders(createAdminSupabase());
   return (
-    <main className="mx-auto w-full max-w-3xl p-4">
-      <h1 className="text-2xl font-semibold">Chat flags</h1>
-      <p className="mt-1 text-sm text-gray-600">
-        People with 3 or more flagged messages in the last 7 days.
-      </p>
+    <main className="mx-auto w-full max-w-3xl space-y-4 p-4">
+      <PageHeader title="Chat flags">People with 3 or more flagged messages in the last 7 days.</PageHeader>
       {rows.length === 0 ? (
-        <p className="mt-4">No one flagged.</p>
+        <EmptyState title="No one flagged." />
       ) : (
-        <ul className="mt-4 divide-y rounded border">
+        <ul className="space-y-2">
           {rows.map((r) => (
-            <li key={r.userId} className="grid grid-cols-3 gap-3 p-3">
-              <span className="font-medium">{r.name}</span>
-              <span>{r.count} flagged</span>
-              <span className="text-sm text-gray-600">
+            <Card as="li" key={r.userId} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words font-semibold">{r.name}</span>
+              <Chip tone="danger">{r.count} flagged</Chip>
+              <span className="w-full text-sm text-muted">
                 {lagosDate(r.lastAt)} {lagosTime(r.lastAt)}
               </span>
-            </li>
+            </Card>
           ))}
         </ul>
       )}

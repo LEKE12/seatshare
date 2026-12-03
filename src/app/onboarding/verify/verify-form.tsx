@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { submitVerification } from '@/features/identity/actions';
 import { resizeToJpeg } from '@/lib/files/resize';
+import { Button, fieldClass, labelClass } from '@/components/ui';
 
 const MAX_SIDE = 1024;
 
@@ -48,18 +49,18 @@ export function VerifyForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-6">
-      <label htmlFor="nin">NIN (11 digits)</label>
+    <form onSubmit={onSubmit} className="mt-5">
+      <label htmlFor="nin" className={labelClass}>NIN (11 digits)</label>
       <input id="nin" inputMode="numeric" maxLength={11} autoComplete="off"
-        className="mt-1 w-full rounded border border-gray-300 p-3 text-lg"
+        className={fieldClass}
         value={nin} onChange={(e) => setNin(e.target.value.replace(/\D/g, ''))} />
-      <label htmlFor="selfie" className="mt-4 block">Selfie</label>
-      <input id="selfie" type="file" accept="image/*" capture="user" className="mt-1 w-full"
+      <label htmlFor="selfie" className={`${labelClass} mt-4`}>Selfie</label>
+      <input id="selfie" type="file" accept="image/*" capture="user" className="w-full rounded-xl border border-dashed border-line bg-page p-3 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:font-semibold file:text-brand"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      <button type="submit" disabled={busy} className="mt-4 w-full rounded bg-black p-3 text-white disabled:opacity-50">
+      <Button type="submit" full disabled={busy} className="mt-5">
         {busy ? 'Checking…' : 'Verify'}
-      </button>
-      {message && <p role="alert" className="mt-4 text-red-700">{message}</p>}
+      </Button>
+      {message && <p role="alert" className="mt-4 text-sm font-medium text-danger">{message}</p>}
     </form>
   );
 }
