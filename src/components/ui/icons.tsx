@@ -26,7 +26,7 @@ export const IconPlus = (props: SVGProps<SVGSVGElement>) => (
 );
 
 export const IconTicket = (props: SVGProps<SVGSVGElement>) => (
-  <Svg {...props}><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/></Svg>
+  <Svg {...props}><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M14 6v12" strokeDasharray="2 2"/></Svg>
 );
 
 export const IconChat = (props: SVGProps<SVGSVGElement>) => (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ButtonHTMLAttributes } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
 
 export type ButtonVariant = "primary" | "outline" | "accent" | "danger" | "ghost";
 
@@ -29,8 +29,14 @@ export function Button({
 }: { variant?: ButtonVariant; href?: string; full?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const cls = `${buttonClass(variant, full)}${className ? ` ${className}` : ""}`;
   if (href) {
+    // Button-only attributes make no sense on a link; everything else (aria-*, id, data-*, handlers) passes through.
+    const {
+      disabled: _d, form: _f, formAction: _fa, formEncType: _fe, formMethod: _fm, formNoValidate: _fn,
+      formTarget: _ft, name: _n, value: _v, ...linkProps
+    } = rest;
+    void [_d, _f, _fa, _fe, _fm, _fn, _ft, _n, _v];
     return (
-      <Link href={href} className={cls}>
+      <Link href={href} {...(linkProps as unknown as AnchorHTMLAttributes<HTMLAnchorElement>)} className={cls}>
         {children}
       </Link>
     );

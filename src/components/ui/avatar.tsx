@@ -30,7 +30,7 @@ export function Avatar({
     return <img src={photoUrl} alt={`${name} photo`} className={`${cls} object-cover`} />;
   }
   return (
-    <span aria-hidden="true" className={`${cls} bg-[#c9d6d1] font-bold text-brand`}>
+    <span aria-hidden="true" className={`${cls} bg-brand-soft font-bold text-brand`}>
       {initials(name)}
     </span>
   );

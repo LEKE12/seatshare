@@ -16,6 +16,9 @@ describe("ui kit", () => {
     const b = renderToStaticMarkup(<Button>Go</Button>);
     expect(b).toContain("<button");
     expect(b).toContain('type="button"');
+    const aria = renderToStaticMarkup(<Button href="/x" aria-label="Go now" className="mt-2">Go</Button>);
+    expect(aria).toContain('aria-label="Go now"');
+    expect(aria).toContain("mt-2");
     const a = renderToStaticMarkup(<Button href="/x">Go</Button>);
     expect(a).toContain("<a");
     expect(a).toContain('href="/x"');
