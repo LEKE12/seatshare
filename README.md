@@ -35,6 +35,8 @@ This creates ready accounts (log in with code `123456`) and some Lagos trips:
 
 Use a normal window for one person and a private/incognito window for another. Run it again any time to start over (it wipes the local database).
 
+Screens: see `design/screens/`.
+
 Studio, analytics, edge runtime, imgproxy, vector and the pooler are disabled in `supabase/config.jsonc`.
 Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accept OTP `123456` (no SMS is sent).
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Chip, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -31,7 +31,7 @@ export default async function ThreadPage({
         <span className="break-words">{header.route}</span>
       </PageHeader>
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone="muted">{OFF_APP_WARNING}</Chip>
+        <p className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs font-medium text-muted">{OFF_APP_WARNING}</p>
         <Link href={`/report?conversation=${id}`} className="text-sm font-semibold text-brand underline">Report</Link>
       </div>
       <Thread
