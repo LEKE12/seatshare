@@ -112,6 +112,7 @@ export type Database = {
           boarded_at: string | null;
           boarding_code: string | null;
           booking_fee_kobo: number;
+          cancel_refund_tier: string | null;
           cancelled_at: string | null;
           company_id: string | null;
           created_at: string;
@@ -134,6 +135,7 @@ export type Database = {
           segment_m: number;
           status: string;
           subsidy_kobo: number;
+          subsidy_released_kobo: number;
           trip_instance_id: string;
         };
         ComputedFields: never;
@@ -141,6 +143,7 @@ export type Database = {
           boarded_at?: string | null;
           boarding_code?: string | null;
           booking_fee_kobo: number;
+          cancel_refund_tier?: string | null;
           cancelled_at?: string | null;
           company_id?: string | null;
           created_at?: string;
@@ -163,12 +166,14 @@ export type Database = {
           segment_m: number;
           status?: string;
           subsidy_kobo?: number;
+          subsidy_released_kobo?: number;
           trip_instance_id: string;
         };
         Update: {
           boarded_at?: string | null;
           boarding_code?: string | null;
           booking_fee_kobo?: number;
+          cancel_refund_tier?: string | null;
           cancelled_at?: string | null;
           company_id?: string | null;
           created_at?: string;
@@ -191,6 +196,7 @@ export type Database = {
           segment_m?: number;
           status?: string;
           subsidy_kobo?: number;
+          subsidy_released_kobo?: number;
           trip_instance_id?: string;
         };
         Relationships: [
@@ -1057,6 +1063,7 @@ export type Database = {
           account: string;
           booking_id: string | null;
           company_id: string | null;
+          company_payment_id: string | null;
           created_at: string;
           credit_kobo: number;
           debit_kobo: number;
@@ -1071,6 +1078,7 @@ export type Database = {
           account: string;
           booking_id?: string | null;
           company_id?: string | null;
+          company_payment_id?: string | null;
           created_at?: string;
           credit_kobo?: number;
           debit_kobo?: number;
@@ -1084,6 +1092,7 @@ export type Database = {
           account?: string;
           booking_id?: string | null;
           company_id?: string | null;
+          company_payment_id?: string | null;
           created_at?: string;
           credit_kobo?: number;
           debit_kobo?: number;
@@ -2542,6 +2551,13 @@ export type Database = {
       stop_user_trips: {
         Args: { p_now: string; p_user: string };
         Returns: number;
+      };
+      subsidy_shares: {
+        Args: { p_bookings: string[] };
+        Returns: {
+          booking_id: string;
+          share_kobo: number;
+        }[];
       };
       trip_stops_xy: {
         Args: { p_trip: string };

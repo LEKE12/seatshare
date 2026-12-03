@@ -1,5 +1,5 @@
 begin;
-select plan(74);
+select plan(85);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -244,6 +244,45 @@ select is(array(select s from unnest(array['pending_payment', 'requested', 'conf
   where public._subsidy_charged(s, now() + interval '1 minute', now())),
   array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show', 'not_boarded'],
   'only live, completed, no_show and not_boarded bookings are charged a subsidy');
+
+-- Task 5: subsidy at release
+select ok(not has_function_privilege('anon', 'public._subsidy_share(text, bigint, bigint, bigint, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_share(text, bigint, bigint, bigint, text)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_share(text, bigint, bigint, bigint, text)', 'execute'), '_subsidy_share is service_role only');
+select ok(not has_function_privilege('anon', 'public.subsidy_shares(uuid[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.subsidy_shares(uuid[])', 'execute')
+  and has_function_privilege('service_role', 'public.subsidy_shares(uuid[])', 'execute'), 'subsidy_shares is service_role only');
+select ok(not has_function_privilege('anon', 'public.release_booking(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.release_booking(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.release_booking(uuid, timestamptz)', 'execute'), 'release_booking is service_role only');
+select ok(not has_function_privilege('anon', 'public.due_releases(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.due_releases(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.due_releases(timestamptz)', 'execute'), 'due_releases is service_role only');
+select ok(not has_function_privilege('anon', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute'), 'resolve_dispute is service_role only');
+select ok(not has_function_privilege('anon', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.cancel_booking_passenger(uuid, uuid, timestamptz)', 'execute'), 'cancel_booking_passenger is service_role only');
+select ok(not has_function_privilege('anon', 'public.driver_earnings_totals(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.driver_earnings_totals(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.driver_earnings_totals(uuid)', 'execute'), 'driver_earnings_totals is service_role only');
+select is(array[
+    public._subsidy_share('completed', 65000, 32500, 32500, null),
+    public._subsidy_share('no_show', 65000, 32500, 32500, null),
+    public._subsidy_share('cancelled_by_passenger', 65000, 32500, 16250, 'half'),
+    public._subsidy_share('cancelled_by_passenger', 65000, 32500, 0, 'full'),
+    public._subsidy_share('cancelled_by_passenger', 65000, 65000, 0, 'full'),
+    public._subsidy_share('cancelled_by_passenger', 65000, 65000, 0, 'half'),
+    public._subsidy_share('cancelled_by_passenger', 65000, 65000, 0, 'none'),
+    public._subsidy_share('cancelled_by_driver', 65000, 32500, 0, null),
+    public._subsidy_share('completed', 65000, 0, 65000, null)],
+  array[32500, 32500, 16250, 0, 0, 65000, 65000, 0, 0]::bigint[],
+  '_subsidy_share: full share on completed/no_show, pro rata on a cancel, 0 on a full-refund cancel of a 0 booking');
+select has_column('public', 'ledger_entries', 'company_payment_id', 'ledger_entries.company_payment_id exists');
+select has_column('public', 'bookings', 'subsidy_released_kobo', 'bookings.subsidy_released_kobo exists');
+select lives_ok($$insert into public.ledger_entries (txn_id, account, company_payment_id, debit_kobo)
+  values (gen_random_uuid(), 'paystack_cash', gen_random_uuid(), 100)$$, 'a paystack_cash row may carry company_payment_id instead of payment_id');
 
 select * from finish();
 rollback;
