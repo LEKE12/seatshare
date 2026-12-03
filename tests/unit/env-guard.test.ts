@@ -28,7 +28,14 @@ describe('production guard', () => {
     expect(() => parseEnv({ ...base, APP_ENV: 'production', CRON_SECRET: 'short' })).toThrow(/CRON_SECRET/);
   });
 
-  it('dev tools are on outside production', () => {
+  it('reports both problems when fakes and no secret in production', () => {
+    expect(() => parseEnv({ ...base, APP_ENV: 'production' })).toThrow(/fake providers.*CRON_SECRET/);
+  });
+
+  it('dev tools are off in production and on elsewhere', () => {
+    expect(isDevToolsEnabled({ APP_ENV: 'production' })).toBe(false);
+    expect(isDevToolsEnabled({ APP_ENV: 'development' })).toBe(true);
+    expect(isDevToolsEnabled({ APP_ENV: 'test' })).toBe(true);
     expect(isDevToolsEnabled()).toBe(true);
   });
 });

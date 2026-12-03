@@ -24,18 +24,17 @@ const PROVIDER_KEYS = ['IDENTITY_PROVIDER', 'BANK_RESOLVER', 'MAPS_PROVIDER', 'P
 /** Production must run real providers and have a cron secret. Independent of which real values exist. */
 export function assertProductionSafe(e: Env): void {
   if (e.APP_ENV !== 'production') return;
+  const problems: string[] = [];
   const fakes = PROVIDER_KEYS.filter((k) => e[k] === 'fake');
-  if (fakes.length) throw new Error(`Production cannot use fake providers: ${fakes.join(', ')}`);
-  if (!e.CRON_SECRET) throw new Error('Invalid environment: CRON_SECRET is required in production');
+  if (fakes.length) problems.push(`Production cannot use fake providers: ${fakes.join(', ')}`);
+  if (!e.CRON_SECRET) problems.push('CRON_SECRET is required in production');
+  if (problems.length) throw new Error(problems.join('; '));
 }
 
 export function parseEnv(raw: Record<string, string | undefined>): Env {
   const r = schema.safeParse(raw);
   if (!r.success) {
     throw new Error(`Invalid environment: ${r.error.issues.map((i) => i.path.join('.')).join(', ')}. Run 'pnpm db:env' to generate .env.local and .env.test.`);
-  }
-  if (r.data.APP_ENV === 'production' && !r.data.CRON_SECRET) {
-    throw new Error('Invalid environment: CRON_SECRET is required in production');
   }
   assertProductionSafe(r.data);
   return r.data;
@@ -59,8 +58,6 @@ export const env: Env = parseEnv({
   CRON_SECRET: process.env.CRON_SECRET,
 });
 
-export function isDevToolsEnabled(): boolean {
-  return env.APP_ENV !== 'production';
+export function isDevToolsEnabled(e: Pick<Env, 'APP_ENV'> = env): boolean {
+  return e.APP_ENV !== 'production';
 }
-
-
