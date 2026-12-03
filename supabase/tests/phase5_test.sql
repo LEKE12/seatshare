@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -87,6 +87,11 @@ select is((select count(*)::int from public.claim_stale_refunds('2027-03-01 09:0
   0, 'a pending refund that used 5 attempts is not re-driven');
 select is((select status from public.refunds where refund_ref = 'rf_pgtap_capped'), 'failed_final',
   'and the claim marks it failed_final');
+
+select ok(not has_function_privilege('anon', 'public.admin_update_settings(uuid, text, jsonb, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.admin_update_settings(uuid, text, jsonb, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.admin_update_settings(uuid, text, jsonb, timestamptz)', 'execute'),
+  'admin_update_settings is service_role only');
 
 select * from finish();
 rollback;

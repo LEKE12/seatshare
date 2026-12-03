@@ -2370,6 +2370,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_update_settings: {
+        Args: {
+          p_admin: string;
+          p_now: string;
+          p_table: string;
+          p_values: Json;
+        };
+        Returns: undefined;
+      };
       admin_set_company_admin: {
         Args: {
           p_admin: string;
