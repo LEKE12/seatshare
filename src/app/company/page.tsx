@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireCompanyAdmin } from '@/features/companies/guards';
 import { getMembership } from '@/features/companies/queries';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { formatNaira } from '@/lib/money';
 import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { companyMessageForCode } from '@/features/companies/messages';
 import { rotateInviteCodeAction, setInviteCodeEnabledAction } from '@/features/companies/actions';
@@ -12,12 +13,14 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
   const { userId, companyId } = await requireCompanyAdmin();
   const sp = await searchParams;
   const db = createAdminSupabase();
-  const [membership, { data: c }, { count: staff }, { count: pending }] = await Promise.all([
+  const [membership, { data: c }, { count: staff }, { count: pending }, { count: openInvoices }, { data: available }] = await Promise.all([
     getMembership(db, userId),
-    db.from('companies').select('invite_code, invite_code_enabled, email_domains').eq('id', companyId).single(),
+    db.from('companies').select('invite_code, invite_code_enabled, email_domains, billing_mode').eq('id', companyId).single(),
     db.from('company_members').select('user_id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'active'),
     db.from('company_invites').select('token_hash', { count: 'exact', head: true })
       .eq('company_id', companyId).is('accepted_at', null).gt('expires_at', new Date().toISOString()),
+    db.from('company_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'open'),
+    db.rpc('company_prepaid_available', { p_company: companyId }),
   ]);
   const done = companyMessageForCode(sp.done);
   const error = companyMessageForCode(sp.e);
@@ -35,6 +38,15 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
         <Link href="/company/invites" className="flex items-center justify-between gap-3 px-4 py-3.5 text-[15px] font-semibold">
           <span>Invites</span>
           <span className="flex items-center gap-2"><Chip tone="muted">{pending ?? 0} pending</Chip><span aria-hidden="true" className="text-muted">›</span></span>
+        </Link>
+        <Link href="/company/billing" className="flex items-center justify-between gap-3 px-4 py-3.5 text-[15px] font-semibold">
+          <span>Billing</span>
+          <span className="flex items-center gap-2">
+            {c?.billing_mode === 'prepaid'
+              ? <Chip tone="brand">{formatNaira(Math.max(0, Number(available ?? 0)))} balance</Chip>
+              : <Chip tone={(openInvoices ?? 0) > 0 ? 'accent' : 'muted'}>{openInvoices ?? 0} to pay</Chip>}
+            <span aria-hidden="true" className="text-muted">›</span>
+          </span>
         </Link>
       </Card>
       <Card>

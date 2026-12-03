@@ -406,6 +406,63 @@ export type Database = {
           },
         ];
       };
+      company_invoices: {
+        Row: {
+          amount_due_kobo: number;
+          company_id: string;
+          due_at: string;
+          fee_kobo: number;
+          id: string;
+          issued_at: string;
+          month: string;
+          notified_at: string | null;
+          paid_at: string | null;
+          paid_from_prepaid_kobo: number;
+          status: string;
+          subsidy_kobo: number;
+          total_kobo: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_due_kobo: number;
+          company_id: string;
+          due_at: string;
+          fee_kobo: number;
+          id?: string;
+          issued_at: string;
+          month: string;
+          notified_at?: string | null;
+          paid_at?: string | null;
+          paid_from_prepaid_kobo?: number;
+          status: string;
+          subsidy_kobo: number;
+          total_kobo: number;
+        };
+        Update: {
+          amount_due_kobo?: number;
+          company_id?: string;
+          due_at?: string;
+          fee_kobo?: number;
+          id?: string;
+          issued_at?: string;
+          month?: string;
+          notified_at?: string | null;
+          paid_at?: string | null;
+          paid_from_prepaid_kobo?: number;
+          status?: string;
+          subsidy_kobo?: number;
+          total_kobo?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_invoices_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       company_members: {
         Row: {
           company_id: string;
@@ -453,6 +510,84 @@ export type Database = {
           {
             foreignKeyName: "company_members_user_id_fkey";
             columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      company_payments: {
+        Row: {
+          amount_kobo: number;
+          company_id: string;
+          created_at: string;
+          failure_reason: string | null;
+          id: string;
+          invoice_id: string | null;
+          kind: string;
+          note: string | null;
+          paid_at: string | null;
+          provider: string;
+          reference: string;
+          started_by: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_kobo: number;
+          company_id: string;
+          created_at?: string;
+          failure_reason?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          kind: string;
+          note?: string | null;
+          paid_at?: string | null;
+          provider: string;
+          reference: string;
+          started_by?: string | null;
+          status?: string;
+        };
+        Update: {
+          amount_kobo?: number;
+          company_id?: string;
+          created_at?: string;
+          failure_reason?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          kind?: string;
+          note?: string | null;
+          paid_at?: string | null;
+          provider?: string;
+          reference?: string;
+          started_by?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "company_payments_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_payments_invoice_id_fkey";
+            columns: ["invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "company_invoices";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "company_payments_started_by_fkey";
+            columns: ["started_by"];
+            isOneToOne: false;
+            referencedRelation: "profile_stats";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "company_payments_started_by_fkey";
+            columns: ["started_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -1115,6 +1250,13 @@ export type Database = {
             columns: ["company_id"];
             isOneToOne: false;
             referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_company_payment_fk";
+            columns: ["company_payment_id"];
+            isOneToOne: false;
+            referencedRelation: "company_payments";
             referencedColumns: ["id"];
           },
           {
@@ -2053,6 +2195,7 @@ export type Database = {
       };
     };
     Functions: {
+      _admin_company: { Args: { p_user: string }; Returns: string };
       _assert_can_join: { Args: { p_user: string }; Returns: undefined };
       _assign_boarding_code: { Args: { p_booking: string }; Returns: string };
       _cancel_instance: {
@@ -2068,9 +2211,21 @@ export type Database = {
         Args: { p_driver: string; p_now: string };
         Returns: Json;
       };
+      _company_balance: {
+        Args: { p_account: string; p_company: string };
+        Returns: number;
+      };
       _end_instance: {
         Args: { p_instance: string; p_now: string };
         Returns: Json;
+      };
+      _grant_seat: {
+        Args: { p_booking: string; p_now: string };
+        Returns: string;
+      };
+      _grantable: {
+        Args: { p_booking: string; p_now: string };
+        Returns: boolean;
       };
       _i_am_company_trip_viewer: { Args: { p_trip: string }; Returns: boolean };
       _is_active_admin: { Args: { p_user: string }; Returns: boolean };
@@ -2097,12 +2252,49 @@ export type Database = {
         Args: { p_forced?: string[]; p_instance: string };
         Returns: string;
       };
+      _post_company_payment: {
+        Args: {
+          p_amount: number;
+          p_payment: Omit<
+            Database["public"]["Tables"]["company_payments"]["Row"],
+            Database["public"]["Tables"]["company_payments"]["ComputedFields"]
+          >;
+        };
+        Returns: undefined;
+      };
       _refund_booking: {
         Args: {
           p_booking: string;
           p_dp: number;
           p_driver: string;
           p_fee: number;
+        };
+        Returns: number;
+      };
+      _subsidy_charged: {
+        Args: { p_hold_expires_at: string; p_now: string; p_status: string };
+        Returns: boolean;
+      };
+      _subsidy_max: {
+        Args: {
+          p_dropoff_place: string;
+          p_isodow: number;
+          p_pickup_place: string;
+          p_rule: Omit<
+            Database["public"]["Tables"]["company_subsidy_rules"]["Row"],
+            Database["public"]["Tables"]["company_subsidy_rules"]["ComputedFields"]
+          >;
+          p_seat: number;
+        };
+        Returns: number;
+      };
+      _subsidy_share: {
+        Args: {
+          p_cancel_tier: string;
+          p_kept: number;
+          p_seat: number;
+          p_status: string;
+          p_subsidy: number;
         };
         Returns: number;
       };
@@ -2124,6 +2316,15 @@ export type Database = {
           p_now: string;
         };
         Returns: string;
+      };
+      admin_mark_invoice_paid: {
+        Args: {
+          p_admin: string;
+          p_invoice: string;
+          p_note: string;
+          p_now: string;
+        };
+        Returns: undefined;
       };
       admin_set_company_admin: {
         Args: {
@@ -2228,6 +2429,13 @@ export type Database = {
           r_passengers: number;
         }[];
       };
+      claim_low_balance_warnings: {
+        Args: { p_now: string };
+        Returns: {
+          available_kobo: number;
+          company_id: string;
+        }[];
+      };
       claim_stale_payouts: {
         Args: { p_now: string; p_stale_minutes: number };
         Returns: {
@@ -2261,10 +2469,19 @@ export type Database = {
         Returns: number;
       };
       company_subsidy_used_at: {
-        Args: { p_company: string; p_month: string; p_now: string; p_user: string };
+        Args: {
+          p_company: string;
+          p_month: string;
+          p_now: string;
+          p_user: string;
+        };
         Returns: number;
       };
       complete_unconfirmed: { Args: { p_now: string }; Returns: number };
+      confirm_company_payment: {
+        Args: { p_now: string; p_paid: number; p_reference: string };
+        Returns: string;
+      };
       confirm_free_booking: {
         Args: { p_now: string; p_payment: string };
         Returns: string;
@@ -2381,6 +2598,10 @@ export type Database = {
       };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_verified_woman: { Args: Record<PropertyKey, never>; Returns: boolean };
+      issue_invoice: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: string;
+      };
       join_with_code: {
         Args: { p_code: string; p_now: string; p_user: string };
         Returns: string;
@@ -2396,6 +2617,10 @@ export type Database = {
           credit_kobo: number;
           debit_kobo: number;
         }[];
+      };
+      mark_company_payment_failed: {
+        Args: { p_reference: string };
+        Returns: undefined;
       };
       mark_no_show: {
         Args: { p_booking: string; p_driver: string; p_now: string };
@@ -2522,6 +2747,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      start_company_payment: {
+        Args: {
+          p_admin: string;
+          p_amount: number;
+          p_invoice: string;
+          p_kind: string;
+          p_now: string;
+          p_provider?: string;
+          p_reference: string;
+        };
+        Returns: string;
+      };
       start_email_join: {
         Args: {
           p_code_hash: string;
@@ -2601,12 +2838,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2630,11 +2867,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2655,11 +2892,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2680,11 +2917,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -2697,11 +2934,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }

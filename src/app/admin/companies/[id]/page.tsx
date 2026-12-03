@@ -3,7 +3,9 @@ import { requireAdmin } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { Button, Card, Chip, PageHeader, fieldClass, labelClass } from '@/components/ui';
-import { setCompanyAdminAction, setSubsidyRuleAction } from '@/features/companies/admin-actions';
+import { markInvoicePaidAction, setCompanyAdminAction, setSubsidyRuleAction } from '@/features/companies/admin-actions';
+import { getBillingSummary, invoiceAdjustmentKobo } from '@/features/companies/billing';
+import { lagosDateLabel, monthLabel } from '@/lib/time/lagos';
 import { companyMessageForCode } from '@/features/companies/messages';
 
 export const dynamic = 'force-dynamic';
@@ -20,10 +22,11 @@ export default async function AdminCompanyPage({
   const db = createAdminSupabase();
   const { data: c } = await db.from('companies').select('*').eq('id', id).maybeSingle();
   if (!c) notFound();
-  const [{ data: rule }, { data: members }] = await Promise.all([
+  const [{ data: rule }, { data: members }, billing] = await Promise.all([
     db.from('company_subsidy_rules').select('*').eq('company_id', id).maybeSingle(),
     db.from('company_members').select('user_id, role, joined_via, profiles(first_name, last_name)')
       .eq('company_id', id).eq('status', 'active').order('joined_at'),
+    getBillingSummary(db, id, new Date()),
   ]);
   const done = companyMessageForCode(sp.done);
   const error = companyMessageForCode(sp.e);
@@ -43,6 +46,73 @@ export default async function AdminCompanyPage({
           <div className="flex justify-between gap-3"><dt className="text-muted">Email domains</dt><dd className="break-all text-right">{c.email_domains.length ? c.email_domains.join(', ') : 'None'}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted">Invite code</dt><dd className="font-mono">{c.invite_code}{c.invite_code_enabled ? '' : ' (off)'}</dd></div>
         </dl>
+      </Card>
+      <Card>
+        <h2 className="mb-2 font-semibold">Billing</h2>
+        <dl className="space-y-1 text-sm">
+          {billing.billingMode === 'prepaid' && (
+            <>
+              <div className="flex justify-between gap-3"><dt className="text-muted">Prepaid balance</dt><dd>{formatNaira(billing.prepaidKobo)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-muted">Available (after booked rides)</dt><dd>{formatNaira(billing.availableKobo)}</dd></div>
+            </>
+          )}
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted">{billing.owedKobo < 0 ? 'Credit' : 'Owed (receivable)'}</dt>
+            <dd>{formatNaira(Math.abs(billing.owedKobo))}</dd>
+          </div>
+        </dl>
+        <h3 className="mb-1 mt-4 text-sm font-semibold">Invoices</h3>
+        {billing.invoices.length === 0 ? <p className="text-sm text-muted">No invoices yet.</p> : (
+          <ul className="divide-y divide-line">
+            {billing.invoices.map((inv) => (
+              <li key={inv.id} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{monthLabel(inv.month)}</span>
+                  <span className="flex items-center gap-2">
+                    <span>{formatNaira(inv.amountDueKobo)} due of {formatNaira(inv.totalKobo)}</span>
+                    {inv.status === 'open'
+                      ? <Chip tone="accent">Due {lagosDateLabel(inv.dueAt)}</Chip>
+                      : <Chip tone={inv.status === 'paid' ? 'brand' : 'muted'}>{inv.status}</Chip>}
+                  </span>
+                </div>
+                <p className="text-xs text-muted">
+                  Fee {formatNaira(inv.feeKobo)} · subsidy {formatNaira(inv.subsidyKobo)}
+                  {inv.paidFromPrepaidKobo > 0 ? ` · ${formatNaira(inv.paidFromPrepaidKobo)} from prepaid` : ''}
+                  {invoiceAdjustmentKobo(inv, billing.billingMode) > 0 ? ` · earlier ${formatNaira(invoiceAdjustmentKobo(inv, billing.billingMode))}` : ''}
+                  {invoiceAdjustmentKobo(inv, billing.billingMode) < 0 ? ` · credit ${formatNaira(-invoiceAdjustmentKobo(inv, billing.billingMode))}` : ''}
+                </p>
+                {inv.status === 'open' && (
+                  <form action={markInvoicePaidAction} className="mt-2 flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="company" value={c.id} />
+                    <input type="hidden" name="invoice" value={inv.id} />
+                    <div className="min-w-0 flex-1">
+                      <label htmlFor={`note-${inv.id}`} className={labelClass}>Payment note</label>
+                      <input id={`note-${inv.id}`} name="note" required maxLength={500} placeholder="Bank transfer, ref 1234" className={fieldClass} />
+                    </div>
+                    <Button type="submit" variant="outline">Mark paid</Button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {billing.payments.length > 0 && (
+          <>
+            <h3 className="mb-1 mt-4 text-sm font-semibold">Recent payments</h3>
+            <ul className="divide-y divide-line">
+              {billing.payments.map((p) => (
+                <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                  <span>
+                    {p.kind === 'topup' ? 'Top-up' : 'Invoice payment'}{p.provider === 'manual' ? ' (marked paid)' : ''}
+                    {p.paidAt ? ` · ${lagosDateLabel(p.paidAt)}` : ''}
+                    {p.note && <span className="block break-words text-xs text-muted">{p.note}</span>}
+                  </span>
+                  <span className="font-semibold">{formatNaira(p.amountKobo)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Card>
       <Card>
         <h2 className="mb-2 font-semibold">Members ({(members ?? []).length})</h2>

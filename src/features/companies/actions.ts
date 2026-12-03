@@ -8,6 +8,9 @@ import { requireCompanyAdmin } from './guards';
 import { finishEmailJoin, joinWithCode, startEmailJoin } from './join';
 import { acceptInvite, inviteStaff } from './invites';
 import { COMPANY_DONE, M, companyCodeForError, companyCodeForMessage } from './messages';
+import { startInvoicePayment, startTopUp } from './billing';
+import { getPaymentProvider } from '@/features/booking/payments/get-provider';
+import { nairaToKobo } from '@/lib/money';
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,4 +84,22 @@ export async function setInviteCodeEnabledAction(formData: FormData): Promise<vo
   const on = text(formData, 'enabled') === 'on';
   const { error } = await createAdminSupabase().from('companies').update({ invite_code_enabled: on }).eq('id', companyId);
   redirect(error ? `/company?e=${companyCodeForMessage(M.generic)}` : `/company?done=c${on ? COMPANY_DONE.codeOn : COMPANY_DONE.codeOff}`);
+}
+
+export async function startTopUpAction(formData: FormData): Promise<void> {
+  const { userId } = await requireCompanyAdmin();
+  const kobo = nairaToKobo(text(formData, 'amount'));
+  if (kobo === null) redirect(`/company/billing?e=${companyCodeForMessage(M.topUpMin)}`);
+  const db = createAdminSupabase();
+  const r = await startTopUp({ db, payments: getPaymentProvider(db) }, userId, kobo);
+  redirect(r.ok ? r.checkoutUrl : `/company/billing?e=${companyCodeForMessage(r.message)}`);
+}
+
+export async function startInvoicePaymentAction(formData: FormData): Promise<void> {
+  const { userId } = await requireCompanyAdmin();
+  const invoice = text(formData, 'invoice');
+  if (!UUID.test(invoice)) redirect('/company/billing');
+  const db = createAdminSupabase();
+  const r = await startInvoicePayment({ db, payments: getPaymentProvider(db) }, userId, invoice);
+  redirect(r.ok ? r.checkoutUrl : `/company/billing?e=${companyCodeForMessage(r.message)}`);
 }

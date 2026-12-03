@@ -70,3 +70,16 @@ export async function setSubsidyRuleAction(formData: FormData): Promise<void> {
   if (error) redirect(`${back}?e=${companyCodeForError(error.message)}`);
   redirect(`${back}?done=c${COMPANY_DONE.rule}`);
 }
+
+export async function markInvoicePaidAction(formData: FormData): Promise<void> {
+  const { userId } = await requireAdmin();
+  const company = text(formData, 'company');
+  const invoice = text(formData, 'invoice');
+  if (!UUID.test(company) || !UUID.test(invoice)) redirect('/admin/companies');
+  const back = `/admin/companies/${company}`;
+  const { error } = await createAdminSupabase().rpc('admin_mark_invoice_paid', {
+    p_admin: userId, p_invoice: invoice, p_note: text(formData, 'note'), p_now: new Date().toISOString(),
+  });
+  if (error) redirect(`${back}?e=${companyCodeForError(error.message)}`);
+  redirect(`${back}?done=c${COMPANY_DONE.invoiceMarkedPaid}`);
+}

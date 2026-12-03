@@ -5,6 +5,7 @@ const LINKS = [
   ['/company', 'Overview'],
   ['/company/staff', 'Staff'],
   ['/company/invites', 'Invites'],
+  ['/company/billing', 'Billing'],
 ] as const;
 
 export default async function CompanyLayout({ children }: { children: React.ReactNode }) {

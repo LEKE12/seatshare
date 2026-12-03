@@ -5,6 +5,7 @@ import type { Notifier } from '@/features/notify/notifier';
 import { notify } from '@/features/notify/notify';
 import { displayName } from '@/features/chat/chat';
 import { getPolicySettings } from '@/features/policy/settings';
+import { confirmCompanyPayment, isCompanyReference } from '@/features/companies/billing';
 
 export type ConfirmOutcome = {
   status: 'confirmed' | 'partially_refund_due' | 'refund_due' | 'failed' | 'pending' | 'already_processed';
@@ -15,6 +16,11 @@ type Deps = { db: SupabaseClient; payments: PaymentProvider; notifier?: Notifier
 export async function confirmPayment(deps: Deps, reference: string): Promise<ConfirmOutcome> {
   const { db, payments } = deps;
   const now = (deps.now ?? (() => new Date()))();
+  // Company top-ups and invoice payments have their own table and ledger postings.
+  if (isCompanyReference(reference)) {
+    const r = await confirmCompanyPayment({ db, payments, now: () => now }, reference);
+    return { status: r.status === 'confirmed' || r.status === 'amount_mismatch' ? 'confirmed' : r.status === 'not_found' ? 'pending' : r.status };
+  }
   // A ₦0 booking never went to the provider; confirm_free_booking already settled it.
   const { data: own } = await db.from('payments').select('provider').eq('reference', reference).maybeSingle();
   if (own?.provider === 'none') return { status: 'already_processed' };

@@ -21,7 +21,8 @@ export type NotifyKind =
   | "ride_check"
   | "warning"
   | "dispute_resolved"
-  | "emergency";
+  | "emergency"
+  | "company_billing";
 
 /** Records an in-app notification, pushes it, and (opts.sms) texts the user's phone when they have a real one. */
 export async function notify(

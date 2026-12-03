@@ -1,5 +1,5 @@
 begin;
-select plan(85);
+select plan(101);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -281,8 +281,74 @@ select is(array[
   '_subsidy_share: full share on completed/no_show, pro rata on a cancel, 0 booking follows the tier (full 0, half floor half, none all)');
 select has_column('public', 'ledger_entries', 'company_payment_id', 'ledger_entries.company_payment_id exists');
 select has_column('public', 'bookings', 'subsidy_released_kobo', 'bookings.subsidy_released_kobo exists');
+
+-- Task 6: billing
+insert into public.company_payments (id, company_id, reference, kind, amount_kobo, provider, status) values
+  ('00000000-0000-0000-0000-0000000004e1', '00000000-0000-0000-0000-0000000004c1', 'cp_pgtap_acme', 'topup', 1000000, 'fake', 'initialized'),
+  ('00000000-0000-0000-0000-0000000004e2', '00000000-0000-0000-0000-0000000004c2', 'cp_pgtap_beta', 'topup', 1000000, 'fake', 'initialized');
+insert into public.company_invoices (company_id, month, fee_kobo, subsidy_kobo, total_kobo, paid_from_prepaid_kobo, amount_due_kobo,
+    status, issued_at, due_at) values
+  ('00000000-0000-0000-0000-0000000004c1', '2026-11', 100, 0, 100, 0, 100, 'open', now(), now() + interval '14 days'),
+  ('00000000-0000-0000-0000-0000000004c2', '2026-11', 100, 0, 100, 0, 100, 'open', now(), now() + interval '14 days');
 select lives_ok($$insert into public.ledger_entries (txn_id, account, company_payment_id, debit_kobo)
-  values (gen_random_uuid(), 'paystack_cash', gen_random_uuid(), 100)$$, 'a paystack_cash row may carry company_payment_id instead of payment_id');
+  values (gen_random_uuid(), 'paystack_cash', '00000000-0000-0000-0000-0000000004e1', 100)$$,
+  'a paystack_cash row may carry company_payment_id instead of payment_id');
+select throws_ok($$insert into public.ledger_entries (txn_id, account, company_payment_id, debit_kobo)
+  values (gen_random_uuid(), 'paystack_cash', gen_random_uuid(), 100)$$, '23503', null,
+  'ledger_entries.company_payment_id must name a company payment');
+select fk_ok('public', 'ledger_entries', 'company_payment_id', 'public', 'company_payments', 'id');
+select ok(not has_function_privilege('anon', 'public.start_company_payment(uuid, text, bigint, uuid, text, timestamptz, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.start_company_payment(uuid, text, bigint, uuid, text, timestamptz, text)', 'execute')
+  and has_function_privilege('service_role', 'public.start_company_payment(uuid, text, bigint, uuid, text, timestamptz, text)', 'execute'),
+  'start_company_payment is service_role only');
+select ok(not has_function_privilege('anon', 'public.confirm_company_payment(text, bigint, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.confirm_company_payment(text, bigint, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.confirm_company_payment(text, bigint, timestamptz)', 'execute'),
+  'confirm_company_payment is service_role only');
+select ok(not has_function_privilege('anon', 'public.mark_company_payment_failed(text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.mark_company_payment_failed(text)', 'execute')
+  and has_function_privilege('service_role', 'public.mark_company_payment_failed(text)', 'execute'),
+  'mark_company_payment_failed is service_role only');
+select ok(not has_function_privilege('anon', 'public.issue_invoice(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.issue_invoice(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.issue_invoice(uuid, text, timestamptz)', 'execute'),
+  'issue_invoice is service_role only');
+select ok(not has_function_privilege('anon', 'public.admin_mark_invoice_paid(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.admin_mark_invoice_paid(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.admin_mark_invoice_paid(uuid, uuid, text, timestamptz)', 'execute'),
+  'admin_mark_invoice_paid is service_role only');
+select ok(not has_function_privilege('anon', 'public.claim_low_balance_warnings(timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_low_balance_warnings(timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.claim_low_balance_warnings(timestamptz)', 'execute'),
+  'claim_low_balance_warnings is service_role only');
+
+select ok(not has_function_privilege('anon', 'public._admin_company(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._admin_company(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._admin_company(uuid)', 'execute'), '_admin_company is service_role only');
+select ok(not has_function_privilege('anon', 'public._company_balance(uuid, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public._company_balance(uuid, text)', 'execute')
+  and has_function_privilege('service_role', 'public._company_balance(uuid, text)', 'execute'), '_company_balance is service_role only');
+select ok(not has_function_privilege('anon', 'public._post_company_payment(public.company_payments, bigint)', 'execute')
+  and not has_function_privilege('authenticated', 'public._post_company_payment(public.company_payments, bigint)', 'execute')
+  and has_function_privilege('service_role', 'public._post_company_payment(public.company_payments, bigint)', 'execute'),
+  '_post_company_payment is service_role only');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a2","role":"authenticated"}';
+select is((select count(*)::int from public.company_payments) + (select count(*)::int from public.company_invoices), 0,
+  'staff cannot read company payments or invoices');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select results_eq($$select company_id::text from public.company_payments union all select company_id::text from public.company_invoices$$,
+  array['00000000-0000-0000-0000-0000000004c1', '00000000-0000-0000-0000-0000000004c1'],
+  'a company admin reads only their own company payments and invoices');
+select throws_ok($$update public.company_invoices set status = 'paid'$$, '42501', null, 'company admins cannot write invoices');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a5","role":"authenticated"}';
+select is((select count(*)::int from public.company_payments) + (select count(*)::int from public.company_invoices), 4,
+  'platform admins read all company payments and invoices');
+reset role;
+set local role anon;
+select throws_ok($$select 1 from public.company_invoices$$, '42501', null, 'anon cannot read invoices');
+reset role;
 
 select * from finish();
 rollback;

@@ -55,3 +55,36 @@ export function lagosDateLabel(at: Date): string {
   const s = shifted(at);
   return `${WEEKDAYS[s.getUTCDay()]} ${s.getUTCDate()} ${MONTHS[s.getUTCMonth()]}`;
 }
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function parseMonth(month: string): { y: number; m: number } {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!m) throw new Error(`Invalid month: ${month}`);
+  return { y: Number(m[1]), m: Number(m[2]) };
+}
+
+/** The Lagos calendar month ('YYYY-MM') of an instant. */
+export function lagosMonth(at: Date): string {
+  return lagosDate(at).slice(0, 7);
+}
+
+/** The month before a 'YYYY-MM' month. */
+export function previousMonth(month: string): string {
+  const { y, m } = parseMonth(month);
+  return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+}
+
+/** The instant a Lagos calendar month starts (midnight Lagos on the 1st). */
+export function lagosMonthStart(month: string): Date {
+  parseMonth(month);
+  return lagosLocalToUtc(`${month}-01`, '00:00');
+}
+
+/** Full month name and year, e.g. "November 2026". */
+export function monthLabel(month: string): string {
+  const { y, m } = parseMonth(month);
+  return `${MONTH_NAMES[m - 1]} ${y}`;
+}
