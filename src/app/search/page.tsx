@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Button, Card, EmptyState, PageHeader, fieldClass, labelClass } from '@/components/ui';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate } from '@/lib/time/lagos';
@@ -31,36 +31,34 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     sp.from ? maps.getPlace(sp.from) : null,
     sp.to ? maps.getPlace(sp.to) : null,
   ]);
-  const input = 'mt-1 w-full rounded border border-gray-300 p-2';
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Find a ride</h1>
-      <form method="get" action="/search" className="mt-4 space-y-4">
-        <PlacePicker label="From" name="from" initial={fromPlace ? { id: fromPlace.id, name: fromPlace.name } : null} />
-        <PlacePicker label="To" name="to" initial={toPlace ? { id: toPlace.id, name: toPlace.name } : null} />
-        <label className="block">Date
-          <input name="date" type="date" defaultValue={date} required className={input} />
-        </label>
-        <label className="block">Time (optional)
-          <input name="time" type="time" defaultValue={sp.time ?? ''} className={input} />
-        </label>
-        {isWoman && (
-          <label className="block"><input type="checkbox" name="women" defaultChecked={sp.women === 'on'} /> Women drivers only</label>
-        )}
-        <button type="submit" className="w-full rounded bg-black p-3 text-white">Search</button>
-      </form>
-      {outcome && !outcome.ok && <p role="alert" className="mt-4 text-red-700">{outcome.message}</p>}
-      {outcome?.ok && outcome.results.length === 0 && <p className="mt-6 text-gray-600">No rides found. Try another date or time.</p>}
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Find a ride" />
+      <Card>
+        <form method="get" action="/search" className="space-y-4">
+          <PlacePicker label="From" name="from" initial={fromPlace ? { id: fromPlace.id, name: fromPlace.name } : null} />
+          <PlacePicker label="To" name="to" initial={toPlace ? { id: toPlace.id, name: toPlace.name } : null} />
+          <label className={labelClass}>Date
+            <input name="date" type="date" defaultValue={date} required className={`mt-1 ${fieldClass}`} />
+          </label>
+          <label className={labelClass}>Time (optional)
+            <input name="time" type="time" defaultValue={sp.time ?? ''} className={`mt-1 ${fieldClass}`} />
+          </label>
+          {isWoman && (
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="women" defaultChecked={sp.women === 'on'} /> Women drivers only</label>
+          )}
+          <Button type="submit" full>Search</Button>
+        </form>
+      </Card>
+      {outcome && !outcome.ok && <p role="alert" className="mt-4 text-danger">{outcome.message}</p>}
+      {outcome?.ok && outcome.results.length === 0 && (
+        <div className="mt-6"><EmptyState title="No rides found">Try another date or time.</EmptyState></div>
+      )}
       {outcome?.ok && (
-        <ul className="mt-6 space-y-4">
+        <ul className="mt-6 space-y-3">
           {outcome.results.map((r) => (
-            <li key={r.instanceId} className="rounded border border-gray-200 p-4">
-              <ResultCard r={r} />
-              <Link href={`/trips/${r.instanceId}?p=${r.pickupPosition}&d=${r.dropoffPosition}`} className="mt-3 block rounded bg-black p-2 text-center text-white">
-                View ride
-              </Link>
-            </li>
+            <li key={r.instanceId}><ResultCard r={r} /></li>
           ))}
         </ul>
       )}

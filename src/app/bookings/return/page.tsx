@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings, listRequestsOfPayment } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
@@ -35,39 +36,41 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
   const refund = bookings.filter((b) => b.status === 'refund_due').reduce((a, b) => a + Number(b.seat_price_kobo) + Number(b.booking_fee_kobo), 0);
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Your payment</h1>
-      {payment?.status === 'failed' && (payment.failure_reason === 'amount_mismatch' || payment.failure_reason === 'paid_after_failure') && (
-        <p role="alert" className="mt-4 text-red-700">
-          Your payment didn&apos;t match the booking; {formatNaira(await capturedKobo(db, pay.id))} will be refunded.
-        </p>
-      )}
-      {payment?.status === 'failed' && payment.failure_reason !== 'amount_mismatch' && payment.failure_reason !== 'paid_after_failure' && <p role="alert" className="mt-4 text-red-700">Payment failed — no money was taken.</p>}
-      {payment?.status === 'initialized' && (
-        <p className="mt-4">
-          Waiting for payment confirmation…{' '}
-          <Link href={`/bookings/return?reference=${encodeURIComponent(reference)}`} className="underline">Refresh</Link>
-        </p>
-      )}
-      {payment?.status === 'success' && confirmed.length > 0 && (
-        <>
-          <p className="mt-4">Your rides are confirmed.</p>
-          <ul className="mt-2 space-y-1">
-            {confirmed.map((b) => (
-              <li key={b.id}>{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)} · {b.pickupName} → {b.dropoffName}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {requested.length > 0 && (
-        <p className="mt-4">
-          Request sent — waiting for the driver to accept.{expiresAt ? ` Expires ${lagosTime(expiresAt)}` : ''}
-        </p>
-      )}
-      {refund > 0 && (
-        <p className="mt-4">Some rides filled up before your payment arrived; {formatNaira(refund)} will be refunded.</p>
-      )}
-      <Link href="/bookings" className="mt-6 block underline">My bookings</Link>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Your payment" />
+      <Card className="space-y-3">
+        {payment?.status === 'failed' && (payment.failure_reason === 'amount_mismatch' || payment.failure_reason === 'paid_after_failure') && (
+          <p role="alert" className="text-danger">
+            Your payment didn&apos;t match the booking; {formatNaira(await capturedKobo(db, pay.id))} will be refunded.
+          </p>
+        )}
+        {payment?.status === 'failed' && payment.failure_reason !== 'amount_mismatch' && payment.failure_reason !== 'paid_after_failure' && <p role="alert" className="text-danger">Payment failed — no money was taken.</p>}
+        {payment?.status === 'initialized' && (
+          <p>
+            Waiting for payment confirmation…{' '}
+            <Link href={`/bookings/return?reference=${encodeURIComponent(reference)}`} className="font-semibold text-brand underline">Refresh</Link>
+          </p>
+        )}
+        {payment?.status === 'success' && confirmed.length > 0 && (
+          <>
+            <p className="flex items-center gap-2 font-semibold"><Chip tone="brand">Confirmed</Chip> Your rides are confirmed.</p>
+            <ul className="space-y-1 text-sm">
+              {confirmed.map((b) => (
+                <li key={b.id}>{lagosDate(b.pickupAt)} {lagosTime(b.pickupAt)} · {b.pickupName} → {b.dropoffName}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {requested.length > 0 && (
+          <p>
+            Request sent — waiting for the driver to accept.{expiresAt ? ` Expires ${lagosTime(expiresAt)}` : ''}
+          </p>
+        )}
+        {refund > 0 && (
+          <p>Some rides filled up before your payment arrived; {formatNaira(refund)} will be refunded.</p>
+        )}
+      </Card>
+      <div className="mt-4"><Button href="/bookings" full>My bookings</Button></div>
     </main>
   );
 }

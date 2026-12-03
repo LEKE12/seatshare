@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Button, fieldClass, labelClass } from '@/components/ui';
 import { searchPlacesPublicAction, type PlaceOption } from '@/features/search/actions';
 
 export function PlacePicker({ label, name, initial }: { label: string; name: string; initial: PlaceOption | null }) {
@@ -13,12 +14,12 @@ export function PlacePicker({ label, name, initial }: { label: string; name: str
   }
   return (
     <div>
-      <span className="font-medium">{label}</span>
+      <span className={labelClass}>{label}</span>
       <input type="hidden" name={name} value={chosen?.id ?? ''} />
       {chosen && (
-        <p className="mt-1">
+        <p className="mt-1 break-words">
           {chosen.name}{' '}
-          <button type="button" onClick={() => setChosen(null)} className="text-sm underline">Change</button>
+          <button type="button" onClick={() => setChosen(null)} className="text-sm font-semibold text-brand underline">Change</button>
         </p>
       )}
       {!chosen && (
@@ -26,13 +27,13 @@ export function PlacePicker({ label, name, initial }: { label: string; name: str
           <div className="mt-1 flex gap-2">
             <input aria-label={`Search ${label}`} value={query} onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search(); } }}
-              placeholder="Search a place" className="w-full rounded border border-gray-300 p-2" />
-            <button type="button" onClick={() => void search()} className="rounded border px-3">Search</button>
+              placeholder="Search a place" className={fieldClass} />
+            <Button variant="outline" onClick={() => void search()}>Search</Button>
           </div>
           <ul className="mt-1">
             {results.map((p) => (
               <li key={p.id}>
-                <button type="button" onClick={() => { setChosen(p); setResults([]); }} className="w-full p-2 text-left hover:bg-gray-100">
+                <button type="button" onClick={() => { setChosen(p); setResults([]); }} className="w-full rounded-lg p-2 text-left text-sm hover:bg-brand-soft">
                   {p.name}
                 </button>
               </li>

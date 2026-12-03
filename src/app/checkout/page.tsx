@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Button, Card, Chip, PageHeader } from '@/components/ui';
 import { requireVerified } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
@@ -17,26 +17,27 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const error = messageForCode(sp.error);
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Checkout</h1>
-      {error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Checkout" />
+      {error && <p role="alert" className="mb-3 text-danger">{error}</p>}
       {!result.ok ? (
-        <>
-          <p role="alert" className="mt-4 text-red-700">{result.message}</p>
-          <Link href="/search" className="mt-4 block underline">Back to search</Link>
-        </>
+        <Card>
+          <p role="alert" className="text-danger">{result.message}</p>
+          <div className="mt-4"><Button href="/search" variant="outline" full>Back to search</Button></div>
+        </Card>
       ) : (
         <>
-          <ul className="mt-4 space-y-2">
+          <ul className="space-y-2 rounded-2xl border border-line bg-white p-4 text-sm">
             {result.quote.lines.map((l) => (
-              <li key={l.instanceId} className="flex justify-between">
+              <li key={l.instanceId} className="flex justify-between gap-3">
                 <span>{lagosDate(l.pickupAt)} {lagosTime(l.pickupAt)}</span>
-                <span>{formatNaira(l.seatPriceKobo)} + {formatNaira(l.bookingFeeKobo)} fee</span>
+                <span className="text-right">{formatNaira(l.seatPriceKobo)} + {formatNaira(l.bookingFeeKobo)} fee</span>
               </li>
             ))}
           </ul>
+          <Card className="mt-3">
           {result.quote.skipped.length > 0 && (
-            <div className="mt-4 text-sm text-gray-700">
+            <div className="mb-4 text-sm text-muted">
               <p>Not included:</p>
               <ul>
                 {result.quote.skipped.map((s) => (
@@ -47,16 +48,20 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
               </ul>
             </div>
           )}
-          <p className="mt-4 text-lg font-medium">Total {formatNaira(result.quote.totalKobo)}</p>
-          <p className="text-sm text-gray-600">Your seats are held for 15 minutes while you pay.</p>
+          <p className="text-xl font-bold">Total {formatNaira(result.quote.totalKobo)}</p>
+          {result.quote.busSavingKobo !== null && (
+            <div className="mt-2"><Chip tone="accent">Save {formatNaira(result.quote.busSavingKobo)} vs bus</Chip></div>
+          )}
+          <p className="mt-2 text-sm text-muted">Your seats are held for 15 minutes while you pay.</p>
           <form action={startBookingAction} className="mt-4">
             <input type="hidden" name="i" value={input.instanceId} />
             <input type="hidden" name="p" value={input.pickupPosition} />
             <input type="hidden" name="d" value={input.dropoffPosition} />
             <input type="hidden" name="period" value={input.period} />
             <input type="hidden" name="total" value={result.quote.totalKobo} />
-            <button type="submit" className="w-full rounded bg-black p-3 text-white">Pay {formatNaira(result.quote.totalKobo)}</button>
+            <Button type="submit" full>Pay {formatNaira(result.quote.totalKobo)}</Button>
           </form>
+          </Card>
         </>
       )}
     </main>

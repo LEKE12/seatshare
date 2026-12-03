@@ -1,11 +1,12 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
 import { getInstanceDetail } from '@/features/search/search';
 import { openChatAction } from '@/features/chat/actions';
-import { ResultCard } from '@/app/search/result-card';
+import { formatNaira } from '@/lib/money';
+import { reputationLabel } from '@/features/reviews/format';
+import { Avatar, Button, Card, Chip, PageHeader, RouteLine } from '@/components/ui';
 
 export default async function TripPage({
   params, searchParams,
@@ -28,44 +29,81 @@ export default async function TripPage({
   const repeating = (trip?.trips as unknown as { kind: string } | null)?.kind === 'repeating';
   const book = (period: string) => `/checkout?i=${instanceId}&p=${detail.pickupPosition}&d=${detail.dropoffPosition}&period=${period}`;
 
+  const r = detail.result;
+  const total = r.seatPriceKobo + r.bookingFeeKobo;
+  const barPos = viewerId ? 'bottom-14 md:bottom-0' : 'bottom-0';
+  const bar = 'fixed inset-x-0 z-30 border-t border-line bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] ' + barPos;
+
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Ride details</h1>
-      <div className="mt-4 rounded border border-gray-200 p-4"><ResultCard r={detail.result} /></div>
-      <h2 className="mt-6 font-medium">Stops</h2>
-      <ol className="mt-2 space-y-1">
-        {detail.stops.map((s) => (
-          <li key={s.position} className={s.position === detail.pickupPosition || s.position === detail.dropoffPosition ? 'font-medium' : ''}>
-            {lagosDate(s.at)} {lagosTime(s.at)} · {s.name}
-          </li>
-        ))}
-      </ol>
+    <main className="mx-auto w-full max-w-md p-4 pb-40">
+      <PageHeader title="Ride details" back={{ href: '/search', label: 'Back to search' }} />
+      <Card>
+        <RouteLine
+          stops={detail.stops.map((s) => ({
+            name: s.name,
+            time: lagosTime(s.at),
+            role: s.position === detail.pickupPosition ? 'pickup' : s.position === detail.dropoffPosition ? 'dropoff' : undefined,
+            dim: s.position < detail.pickupPosition || s.position > detail.dropoffPosition,
+          }))}
+        />
+        <p className="text-xs text-muted">{lagosDate(r.pickupAt)}</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {r.womenOnly && <Chip tone="women">Women only</Chip>}
+          {r.flags.map((f) => <Chip key={f} tone="muted">{f}</Chip>)}
+          <Chip tone="muted">{r.bookingMode === 'instant' ? 'Instant booking' : 'Driver approves'}</Chip>
+        </div>
+      </Card>
+      <Card className="mt-3">
+        <div className="flex items-center gap-3">
+          <Avatar name={r.driverName} photoUrl={r.driverPhotoUrl} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+              <span className="break-words">{r.driverName}</span>
+              <Chip tone="brand">Verified</Chip>
+            </p>
+            <p className="text-sm text-muted">{reputationLabel(r.rating)}</p>
+            {r.car && <p className="break-words text-sm text-muted">{r.car}</p>}
+          </div>
+        </div>
+        {viewerId && verified && (
+          <form action={openChatAction} className="mt-3">
+            <input type="hidden" name="trip" value={r.tripId} />
+            <Button type="submit" variant="outline" full>Message driver</Button>
+          </form>
+        )}
+      </Card>
+      <Card className="mt-3">
+        <h2 className="font-bold">Price</h2>
+        <dl className="mt-2 space-y-1 text-sm">
+          <div className="flex justify-between gap-3"><dt>{formatNaira(r.seatPriceKobo)} per seat</dt><dd className="font-semibold">{formatNaira(r.seatPriceKobo)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted">Booking fee</dt><dd className="font-semibold">{formatNaira(r.bookingFeeKobo)}</dd></div>
+          <div className="flex justify-between gap-3 border-t border-line pt-1 text-base font-bold"><dt>Total per ride</dt><dd>{formatNaira(total)}</dd></div>
+        </dl>
+        {r.busSavingKobo !== null && <div className="mt-2"><Chip tone="accent">Save {formatNaira(r.busSavingKobo)} vs bus</Chip></div>}
+        <p className="mt-2 text-xs text-muted">{r.seatsLeft} seat{r.seatsLeft === 1 ? '' : 's'} left</p>
+      </Card>
       {!viewerId ? (
-        <Link href={`/login?next=${encodeURIComponent(`/trips/${instanceId}?p=${sp.p}&d=${sp.d}`)}`} className="mt-6 block rounded bg-black p-3 text-center text-white">
-          Log in to book
-        </Link>
+        <div className={bar}><div className="mx-auto max-w-md">
+          <Button href={`/login?next=${encodeURIComponent(`/trips/${instanceId}?p=${sp.p}&d=${sp.d}`)}`} full>Log in to book</Button>
+        </div></div>
       ) : !verified ? (
-        <Link href="/onboarding/verify" className="mt-6 block rounded bg-black p-3 text-center text-white">
-          Verify your identity to book
-        </Link>
-      ) : detail.result.seatsLeft > 0 ? (
-        <div className="mt-6 space-y-2">
-          <Link href={book('day')} className="block rounded bg-black p-3 text-center text-white">Book this ride</Link>
-          {repeating && (
-            <>
-              <Link href={book('week')} className="block rounded border border-black p-3 text-center">Book 1 week</Link>
-              <Link href={book('month')} className="block rounded border border-black p-3 text-center">Book 1 month</Link>
-            </>
-          )}
+        <div className={bar}><div className="mx-auto max-w-md">
+          <Button href="/onboarding/verify" full>Verify your identity to book</Button>
+        </div></div>
+      ) : r.seatsLeft > 0 ? (
+        <div className={bar}>
+          <div className="mx-auto max-w-md space-y-2">
+            <Button href={book('day')} full>Book this ride</Button>
+            {repeating && (
+              <div className="flex gap-2">
+                <Button href={book('week')} variant="outline" className="flex-1">Book 1 week</Button>
+                <Button href={book('month')} variant="outline" className="flex-1">Book 1 month</Button>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
-        <p className="mt-6 text-center text-gray-700">This ride is full.</p>
-      )}
-      {viewerId && verified && (
-        <form action={openChatAction} className="mt-3">
-          <input type="hidden" name="trip" value={detail.result.tripId} />
-          <button type="submit" className="block w-full rounded border border-black p-3 text-center">Message driver</button>
-        </form>
+        <div className={bar}><p className="text-center font-semibold text-muted">This ride is full.</p></div>
       )}
     </main>
   );

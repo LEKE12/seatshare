@@ -3,6 +3,7 @@ import { env } from '@/lib/env';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
+import { Button, Card, PageHeader } from '@/components/ui';
 import { signWebhook } from '@/features/booking/payments/signature';
 
 /** The payment must belong to the signed-in user; anything else is a 404. Only exists with the fake provider. */
@@ -39,14 +40,17 @@ export default async function DevPayPage({ params }: { params: Promise<{ referen
   const pay = await ownPayment(reference);
   if (pay.status !== 'initialized') redirect(`/bookings/return?reference=${encodeURIComponent(reference)}`);
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Test payment</h1>
-      <p className="mt-2">Amount: {formatNaira(Number(pay.amount_kobo))}</p>
-      <form action={completeCharge} className="mt-4 space-y-2">
-        <input type="hidden" name="reference" value={reference} />
-        <button type="submit" name="outcome" value="success" className="w-full rounded bg-black p-3 text-white">Pay (test)</button>
-        <button type="submit" name="outcome" value="failed" className="w-full rounded border p-3">Fail (test)</button>
-      </form>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Test payment" />
+      <Card>
+        <p className="text-sm text-muted">This is a test payment. No real money moves.</p>
+        <p className="mt-2 text-lg font-bold">Amount: {formatNaira(Number(pay.amount_kobo))}</p>
+        <form action={completeCharge} className="mt-4 space-y-2">
+          <input type="hidden" name="reference" value={reference} />
+          <Button type="submit" name="outcome" value="success" full>Pay (test)</Button>
+          <Button type="submit" name="outcome" value="failed" variant="outline" full>Fail (test)</Button>
+        </form>
+      </Card>
     </main>
   );
 }

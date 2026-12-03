@@ -1,9 +1,9 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { formatNaira } from '@/lib/money';
 import { lagosDate, lagosTime } from '@/lib/time/lagos';
+import { Button, Card, PageHeader } from '@/components/ui';
 import { getPolicySettings } from '@/features/policy/settings';
 import { passengerRefundKobo, passengerTier } from '@/features/cancel/rules';
 import { cancelBookingAction } from '@/features/cancel/actions';
@@ -54,28 +54,29 @@ export default async function CancelBookingPage({
   const total = rows.reduce((a, b) => a + preview(b), 0);
 
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <Link href="/bookings" className="text-sm underline">My bookings</Link>
-      <h1 className="mt-2 text-2xl font-semibold">{all === '1' ? 'Cancel all remaining rides' : 'Cancel this ride'}</h1>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title={all === '1' ? 'Cancel all remaining rides' : 'Cancel this ride'} back={{ href: '/bookings', label: 'My bookings' }} />
       {rows.length === 0 ? (
-        <p className="mt-4 text-gray-700">This booking can&apos;t be cancelled.</p>
+        <Card><p className="text-muted">This booking can&apos;t be cancelled.</p></Card>
       ) : (
         <>
-          <p className="mt-4 text-gray-700">
-            {all === '1' ? `${rows.length} rides, starting ${lagosDate(when)} ${lagosTime(when)}.` : `${lagosDate(when)} ${lagosTime(when)}.`}
-          </p>
-          <p className="mt-2 font-medium">You will get {formatNaira(total)} back.</p>
-          <p className="mt-1 text-sm text-gray-600">
-            Cancel at least {policy.passengerFullRefundHours} hours before departure for the full seat price back, at least{' '}
-            {policy.passengerHalfRefundHours} hour for {policy.passengerHalfRefundPct}%.{booking.status === 'requested' ? '' : ' The booking fee is not refunded.'}
-          </p>
+          <Card>
+            <p className="text-muted">
+              {all === '1' ? `${rows.length} rides, starting ${lagosDate(when)} ${lagosTime(when)}.` : `${lagosDate(when)} ${lagosTime(when)}.`}
+            </p>
+            <p className="mt-2 text-lg font-bold">You will get {formatNaira(total)} back.</p>
+            <p className="mt-2 text-sm text-muted">
+              Cancel at least {policy.passengerFullRefundHours} hours before departure for the full seat price back, at least{' '}
+              {policy.passengerHalfRefundHours} hour for {policy.passengerHalfRefundPct}%.{booking.status === 'requested' ? '' : ' The booking fee is not refunded.'}
+            </p>
+          </Card>
           <form action={cancelBookingAction} className="mt-4">
             <input type="hidden" name="booking" value={booking.id} />
             <input type="hidden" name="payment" value={booking.payment_id} />
             {all === '1' && <input type="hidden" name="all" value="1" />}
-            <button type="submit" className="w-full rounded bg-black p-3 text-white">Yes, cancel</button>
+            <Button type="submit" variant="danger" full>Yes, cancel</Button>
           </form>
-          <Link href="/bookings" className="mt-3 block text-center text-sm underline">Keep my booking</Link>
+          <div className="mt-3"><Button href="/bookings" variant="outline" full>Keep my booking</Button></div>
         </>
       )}
     </main>
