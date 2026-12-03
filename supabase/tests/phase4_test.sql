@@ -145,9 +145,10 @@ reset role;
 select ok(not has_function_privilege('anon', 'public._is_company_member(uuid, uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public._is_company_member(uuid, uuid)', 'execute')
   and has_function_privilege('service_role', 'public._is_company_member(uuid, uuid)', 'execute'), '_is_company_member is service_role only');
-select ok(not has_function_privilege('public', 'public._i_am_company_member(uuid)', 'execute')
-  and has_function_privilege('anon', 'public._i_am_company_member(uuid)', 'execute')
-  and has_function_privilege('authenticated', 'public._i_am_company_member(uuid)', 'execute'), '_i_am_company_member serves the trips policy only');
+select ok(not has_function_privilege('public', 'public._i_am_company_trip_viewer(uuid)', 'execute')
+  and has_function_privilege('anon', 'public._i_am_company_trip_viewer(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public._i_am_company_trip_viewer(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public._i_am_company_trip_viewer(uuid)', 'execute'), '_i_am_company_trip_viewer is for the trips policy only');
 select is(public._is_company_member('00000000-0000-0000-0000-0000000004a4', '00000000-0000-0000-0000-0000000004c1'), true, 'an active member is a member');
 select is(public._is_company_member('00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-0000000004c1'), false, 'a removed member is not');
 

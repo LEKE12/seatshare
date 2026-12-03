@@ -20,21 +20,19 @@ $$;
 revoke all on function public._is_company_member(uuid, uuid) from public, anon, authenticated;
 grant execute on function public._is_company_member(uuid, uuid) to service_role;
 
--- RLS helper: is the current JWT user an active member of this company? Takes no user id, so it cannot probe other people.
-create function public._i_am_company_member(p_company uuid) returns boolean
+-- RLS helper for group trips: takes only the trip id, so it reveals nothing beyond whether the JWT user can see that trip's
+-- company audience (the user is a member and the trip's driver still is too).
+create function public._i_am_company_trip_viewer(p_trip uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select public._is_company_member((select auth.uid()), p_company);
+  select exists (
+    select 1 from public.trips t
+    where t.id = p_trip and t.company_id is not null
+      and public._is_company_member((select auth.uid()), t.company_id)
+      and public._is_company_member(t.driver_id, t.company_id)
+  );
 $$;
-revoke all on function public._i_am_company_member(uuid) from public;
-grant execute on function public._i_am_company_member(uuid) to anon, authenticated, service_role;
-
--- RLS helper for group trips: the JWT user is a member and the trip's driver still is too.
-create function public._i_am_company_trip_viewer(p_company uuid, p_driver uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select public._i_am_company_member(p_company) and public._is_company_member(p_driver, p_company);
-$$;
-revoke all on function public._i_am_company_trip_viewer(uuid, uuid) from public;
-grant execute on function public._i_am_company_trip_viewer(uuid, uuid) to anon, authenticated, service_role;
+revoke all on function public._i_am_company_trip_viewer(uuid) from public;
+grant execute on function public._i_am_company_trip_viewer(uuid) to anon, authenticated, service_role;
 
 -- trips_select: keep the owner and active-driver rules; group trips also need membership of the trip's company.
 drop policy trips_select on public.trips;
@@ -46,7 +44,7 @@ create policy trips_select on public.trips
       status = 'active'
       and public.driver_is_active(driver_id)
       and (not women_only or public.is_verified_woman())
-      and (visibility <> 'group' or public._i_am_company_trip_viewer(company_id, driver_id))
+      and (visibility <> 'group' or public._i_am_company_trip_viewer(id))
     )
   );
 

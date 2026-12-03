@@ -2040,7 +2040,7 @@ export type Database = {
         Args: { p_instance: string; p_now: string };
         Returns: Json;
       };
-      _i_am_company_member: { Args: { p_company: string }; Returns: boolean };
+      _i_am_company_trip_viewer: { Args: { p_trip: string }; Returns: boolean };
       _is_active_admin: { Args: { p_user: string }; Returns: boolean };
       _is_company_member: {
         Args: { p_company: string; p_user: string };

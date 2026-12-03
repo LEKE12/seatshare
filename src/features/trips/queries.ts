@@ -67,7 +67,7 @@ export async function listDriverTrips(db: SupabaseClient, driverId: string, now:
       status: t.status,
       stops: [...(t.trip_stops as Array<{ position: number; name: string }>)].sort((x, y) => x.position - y.position),
       nextDepartureAt: next ?? null,
-      companyPaused: t.visibility !== 'public' && membership?.companyId !== t.company_id,
+      companyPaused: t.status === 'active' && t.visibility !== 'public' && membership?.companyId !== t.company_id,
     };
   });
 }
