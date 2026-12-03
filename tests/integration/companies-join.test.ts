@@ -196,6 +196,24 @@ describe("join with a work email", () => {
     expect(await startEmailJoin(deps(), u, `u2@${DOMAIN}`)).toEqual({ ok: false, message: "You're already in a company." });
   });
 
+  it("caps code requests: 5 per hour and 10 per 24 h", async () => {
+    const { domain } = await makeCompany();
+    const u = await makeUser();
+    const to = `cap@${domain}`;
+    const tooMany = { ok: false, message: "Too many codes requested. Try again later." };
+    for (let i = 0; i < 5; i++) expect(await startEmailJoin(deps(i), u, to)).toEqual({ ok: true });
+    expect(await startEmailJoin(deps(10), u, to)).toEqual(tooMany);
+    // after the hour the oldest requests fall out of the window (requests at minutes 0..4 are older than an hour at minute 70)
+    for (let i = 0; i < 5; i++) expect(await startEmailJoin(deps(70 + i), u, to)).toEqual({ ok: true });
+    expect(await startEmailJoin(deps(80), u, to)).toEqual(tooMany);
+    // 10 requests so far inside 24 h, so the 11th is refused even after the hour window clears
+    expect(await startEmailJoin(deps(200), u, to)).toEqual(tooMany);
+    // a day after the first request the window has room again
+    expect(await startEmailJoin(deps(24 * 60 + 71), u, to)).toEqual({ ok: true });
+    const { count } = await db.from("company_email_codes").select("id", { count: "exact", head: true }).eq("user_id", u);
+    expect(count).toBe(11);
+  });
+
   it("a code for one user cannot be used by another", async () => {
     const { domain: DOMAIN } = await makeCompany();
     const u = await makeUser();
@@ -311,6 +329,13 @@ describe("remove_member and leave_company", () => {
     await db.rpc("leave_company", { p_user: staff, p_now: T0.toISOString() }).throwOnError();
     expect((await member(staff))[0].status).toBe("removed");
     expect((await db.rpc("leave_company", { p_user: staff, p_now: T0.toISOString() })).error?.message).toContain("NOT_MEMBER");
+  });
+
+  it("leave_company refuses company admins", async () => {
+    const c = await makeCompany();
+    const r = await db.rpc("leave_company", { p_user: c.admin, p_now: T0.toISOString() });
+    expect(r.error?.message).toContain("IS_ADMIN");
+    expect((await member(c.admin))[0].status).toBe("active");
   });
 });
 

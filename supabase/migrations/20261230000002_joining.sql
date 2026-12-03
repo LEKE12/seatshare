@@ -7,11 +7,12 @@ create table public.company_email_codes (
   company_id uuid not null references public.companies on delete cascade,
   email text not null,
   code_hash text not null,
+  created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   wrong_tries int not null default 0,
   used_at timestamptz
 );
-create index company_email_codes_user on public.company_email_codes (user_id);
+create index company_email_codes_user on public.company_email_codes (user_id, created_at);
 alter table public.company_email_codes enable row level security;
 revoke all on public.company_email_codes from anon, authenticated; -- service only
 
@@ -77,7 +78,8 @@ begin
   return v_company;
 end $$;
 
--- Errors: DOMAIN_NOT_FOUND, IN_COMPANY, NOT_VERIFIED, NOT_ACTIVE. Earlier unused codes of the user stop working.
+-- Errors: DOMAIN_NOT_FOUND, IN_COMPANY, NOT_VERIFIED, NOT_ACTIVE, TOO_MANY_CODES (more than 5 codes in the last hour or
+-- 10 in the last 24 h, which also bounds the total wrong tries). Earlier unused codes of the user stop working.
 create function public.start_email_join(p_user uuid, p_email text, p_code_hash text, p_now timestamptz) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -91,9 +93,16 @@ begin
   select id into v_company from public.companies
     where status = 'active' and v_domain = any (email_domains) order by created_at, id limit 1;
   if v_company is null then raise exception 'DOMAIN_NOT_FOUND'; end if;
+  -- The profile row is locked by _assert_can_join, so concurrent requests by one user are serialised here.
+  if (select count(*) from public.company_email_codes
+        where user_id = p_user and created_at > p_now - interval '1 hour' and created_at <= p_now) >= 5
+     or (select count(*) from public.company_email_codes
+        where user_id = p_user and created_at > p_now - interval '24 hours' and created_at <= p_now) >= 10 then
+    raise exception 'TOO_MANY_CODES';
+  end if;
   update public.company_email_codes set used_at = p_now where user_id = p_user and used_at is null;
-  insert into public.company_email_codes (user_id, company_id, email, code_hash, expires_at)
-    values (p_user, v_company, v_email, p_code_hash, p_now + interval '15 minutes');
+  insert into public.company_email_codes (user_id, company_id, email, code_hash, created_at, expires_at)
+    values (p_user, v_company, v_email, p_code_hash, p_now, p_now + interval '15 minutes');
   return v_company;
 end $$;
 
@@ -178,12 +187,16 @@ begin
     where company_id = v_company and user_id = p_user;
 end $$;
 
--- Errors: NOT_MEMBER.
+-- Staff only (company admins are managed by the platform team). Errors: NOT_MEMBER, IS_ADMIN.
 create function public.leave_company(p_user uuid, p_now timestamptz) returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_role text;
 begin
-  update public.company_members set status = 'removed', removed_at = p_now where user_id = p_user and status = 'active';
+  select role into v_role from public.company_members where user_id = p_user and status = 'active' for update;
   if not found then raise exception 'NOT_MEMBER'; end if;
+  if v_role = 'admin' then raise exception 'IS_ADMIN'; end if;
+  update public.company_members set status = 'removed', removed_at = p_now where user_id = p_user and status = 'active';
 end $$;
 
 -- Redefinitions (latest bodies from 20261220000015_final_fixes.sql) that also end the user's company memberships.

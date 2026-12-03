@@ -262,6 +262,7 @@ export type Database = {
         Row: {
           code_hash: string;
           company_id: string;
+          created_at: string;
           email: string;
           expires_at: string;
           id: string;
@@ -273,6 +274,7 @@ export type Database = {
         Insert: {
           code_hash: string;
           company_id: string;
+          created_at?: string;
           email: string;
           expires_at: string;
           id?: string;
@@ -283,6 +285,7 @@ export type Database = {
         Update: {
           code_hash?: string;
           company_id?: string;
+          created_at?: string;
           email?: string;
           expires_at?: string;
           id?: string;

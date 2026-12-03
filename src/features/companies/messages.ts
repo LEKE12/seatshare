@@ -29,6 +29,7 @@ export const COMPANY_MESSAGES = [
   'Invite code turned on.',
   'Invite code turned off.',
   'Only company admins can do that.',
+  'Too many codes requested. Try again later.',
 ] as const;
 
 /** Text shown for the join and portal flows; join.ts and invites.ts return these and the pages turn them into codes. */
@@ -44,6 +45,7 @@ export const M = {
   badEmail: COMPANY_MESSAGES[19],
   badInviteList: COMPANY_MESSAGES[25],
   notAdmin: COMPANY_MESSAGES[28],
+  tooManyCodes: COMPANY_MESSAGES[29],
   generic: COMPANY_MESSAGES[0],
 } as const;
 

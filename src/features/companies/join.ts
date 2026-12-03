@@ -14,6 +14,7 @@ export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
 const SQL_TO_MESSAGE: ReadonlyArray<[string, string]> = [
+  ['TOO_MANY_CODES', M.tooManyCodes], // before TOO_MANY: it contains that text
   ['BAD_CODE', M.badCode],
   ['DOMAIN_NOT_FOUND', M.noDomain],
   ['TOO_MANY', M.tooMany],
