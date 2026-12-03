@@ -14,8 +14,8 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const { token } = await params;
   const trip = await readShareLink(createAdminSupabase(), token, new Date());
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Live trip</h1>
+    <main className="mx-auto w-full max-w-md p-4">
+      <h1 className="text-2xl font-bold tracking-tight">Live trip</h1>
       <ShareLive token={token} initial={trip} />
     </main>
   );

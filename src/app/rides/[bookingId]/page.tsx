@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Avatar, Button, Card, Chip, fieldClass, labelClass, PageHeader } from '@/components/ui';
+import { openChatAction } from '@/features/chat/actions';
 import { requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getRideView } from '@/features/tripday/queries';
@@ -25,22 +27,32 @@ export default async function RidePage({ params, searchParams }: { params: Promi
   const problemError = messageForCode(sp.e);
   const live = v.bookingStatus === 'confirmed' || v.bookingStatus === 'boarded';
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <Link href="/bookings" className="text-sm underline">My bookings</Link>
-      <h1 className="mt-2 text-2xl font-semibold">{v.pickupName} → {v.dropoffName}</h1>
-      <p className="text-gray-700">Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)} · {v.driverName}</p>
-      {v.car && <p className="text-sm text-gray-700">{v.car}</p>}
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title={`${v.pickupName} → ${v.dropoffName}`} back={{ href: '/bookings', label: 'My bookings' }}>
+        Pickup {lagosDate(v.pickupAt)} {lagosTime(v.pickupAt)}
+      </PageHeader>
+      <Card className="flex items-center gap-3">
+        <Avatar name={v.driverName} size="lg" />
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-bold">{v.driverName}</p>
+          {v.car && <p className="break-words text-sm text-muted">{v.car}</p>}
+        </div>
+        <form action={openChatAction}>
+          <input type="hidden" name="trip" value={v.tripId} />
+          <button type="submit" className="text-sm font-semibold text-brand">Message driver</button>
+        </form>
+      </Card>
       {v.bookingStatus === 'not_boarded' && <Unconfirmed bookingId={v.bookingId} driverName={v.driverName} />}
-      {!live && v.bookingStatus !== 'not_boarded' && <p className="mt-2">This booking is not active.</p>}
+      {!live && v.bookingStatus !== 'not_boarded' && <p className="mt-4"><Chip tone="muted">This booking is not active.</Chip></p>}
       {live && v.bookingStatus === 'confirmed' && (
         v.boardingCode ? (
-          <div className="mt-4 rounded border p-4 text-center">
-            <p className="text-sm text-gray-700">Your boarding code</p>
-            <p className="text-4xl font-semibold tracking-widest">{v.boardingCode}</p>
-            <p className="text-xs text-gray-600">Tell the driver this code when you get in.</p>
-          </div>
+          <Card className="mt-4 text-center">
+            <p className="text-sm text-muted">Your boarding code</p>
+            <p className="my-1 text-5xl font-extrabold tracking-[0.3em] text-brand">{v.boardingCode}</p>
+            <p className="text-xs text-muted">Tell the driver this code when you get in.</p>
+          </Card>
         ) : (
-          <p className="mt-4 text-sm text-gray-700">Your boarding code appears at {lagosTime(v.codeFrom)}.</p>
+          <Card className="mt-4"><p className="text-sm text-muted">Your boarding code appears at {lagosTime(v.codeFrom)}.</p></Card>
         )
       )}
       {live && (
@@ -55,19 +67,21 @@ export default async function RidePage({ params, searchParams }: { params: Promi
           contactCount={contactCount ?? 0}
         />
       )}
-      {sp.reported && <p role="status" className="mt-4 text-green-700">Thanks. We&apos;ve paused the driver&apos;s payout while our team looks into it.</p>}
-      {problemError && <p role="alert" className="mt-4 text-red-700">{problemError}</p>}
-      {review.disputed && !sp.reported && <p className="mt-4 text-sm text-gray-700">Your report is being reviewed.</p>}
-      {review.canRate && <Link href={`/rate/${v.bookingId}`} className="mt-4 block rounded border border-black p-3 text-center">Rate your ride</Link>}
+      {sp.reported && <p role="status" className="mt-4 text-brand">Thanks. We&apos;ve paused the driver&apos;s payout while our team looks into it.</p>}
+      {problemError && <p role="alert" className="mt-4 text-danger">{problemError}</p>}
+      {review.disputed && !sp.reported && <p className="mt-4 text-sm text-muted">Your report is being reviewed.</p>}
+      {review.canRate && <Button href={`/rate/${v.bookingId}`} variant="outline" full className="mt-4">Rate your ride</Button>}
       {review.canReportProblem && (
-        <form action={reportProblemAction} className="mt-4 space-y-2 rounded border p-4">
-          <input type="hidden" name="booking" value={v.bookingId} />
-          <label htmlFor="details" className="font-medium">Report a problem</label>
-          <textarea id="details" name="details" required maxLength={1000} rows={3} className="w-full rounded border p-2" />
-          <button type="submit" className="rounded border border-black px-3 py-2">Report a problem</button>
-        </form>
+        <Card as="section" className="mt-4">
+          <form action={reportProblemAction} className="space-y-2">
+            <input type="hidden" name="booking" value={v.bookingId} />
+            <label htmlFor="details" className={labelClass}>Report a problem</label>
+            <textarea id="details" name="details" required maxLength={1000} rows={3} className={fieldClass} />
+            <Button type="submit" variant="outline">Report a problem</Button>
+          </form>
+        </Card>
       )}
-      <Link href={`/report?booking=${v.bookingId}`} className="mt-4 block text-sm underline">Report</Link>
+      <Link href={`/report?booking=${v.bookingId}`} className="mt-4 block text-sm font-semibold text-brand underline">Report</Link>
     </main>
   );
 }

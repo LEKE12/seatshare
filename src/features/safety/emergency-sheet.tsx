@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui';
 import { createShareLinkAction, raiseEmergencyAction } from './actions';
 
 /** "Emergency" button opening a sheet: call 112 / 767, or alert contacts and SeatShare. Never needs an active account. */
@@ -31,21 +32,26 @@ export function EmergencySheet({ bookingId, instanceId, contactCount }: { bookin
 
   return (
     <div className="mt-4">
-      <button type="button" onClick={() => setOpen(true)} className="rounded bg-red-700 px-4 py-2 font-medium text-white">Emergency</button>
+      <Button variant="danger" full onClick={() => setOpen(true)}>Emergency</Button>
+      <p className="mt-1.5 text-center text-xs text-muted">
+        {contactCount > 0
+          ? 'Alerts your emergency contacts and our safety team with your location'
+          : 'Alerts our safety team'}
+      </p>
       {open && (
-        <div role="dialog" aria-label="Emergency" className="mt-2 space-y-2 rounded border-2 border-red-700 p-4">
-          <a href="tel:112" className="block rounded border p-3 text-center font-medium">Call 112</a>
-          <a href="tel:767" className="block rounded border p-3 text-center font-medium">Call 767</a>
-          <button type="button" disabled={pending} onClick={alertNow} className="w-full rounded bg-red-700 p-3 font-medium text-white disabled:opacity-50">
+        <div role="dialog" aria-label="Emergency" className="mt-3 space-y-2 rounded-2xl border-2 border-danger bg-white p-4">
+          <Button href="tel:112" variant="outline" full>Call 112</Button>
+          <Button href="tel:767" variant="outline" full>Call 767</Button>
+          <Button variant="danger" full disabled={pending} onClick={alertNow}>
             Alert my contacts and SeatShare
-          </button>
+          </Button>
           {contactCount === 0 && (
             <p className="text-sm">
-              You have no emergency contacts, so no one will be texted. <Link href="/profile/emergency-contacts" className="underline">Add contacts</Link>
+              You have no emergency contacts, so no one will be texted. <Link href="/profile/emergency-contacts" className="font-semibold text-brand underline">Add contacts</Link>
             </p>
           )}
           {note && <p role="status" className="text-sm">{note}</p>}
-          <button type="button" onClick={() => setOpen(false)} className="text-sm underline">Close</button>
+          <button type="button" onClick={() => setOpen(false)} className="text-sm font-semibold text-brand underline">Close</button>
         </div>
       )}
     </div>
@@ -80,7 +86,7 @@ export function ShareTripButton({ bookingId }: { bookingId: string }) {
   }
   return (
     <div>
-      <button type="button" onClick={share} disabled={pending} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Share live trip</button>
+      <Button variant="outline" full onClick={share} disabled={pending}>Share live trip</Button>
       {note && <p role="status" className="mt-1 break-all text-sm">{note}</p>}
     </div>
   );

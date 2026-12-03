@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import { Card, Chip } from '@/components/ui';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { locationFreshness } from '@/features/tripday/freshness';
 import { applyLocation, shouldSubscribe, type LiveState } from '@/features/tripday/live-state';
@@ -69,18 +70,27 @@ export function Live({
     });
   }
 
+  const label =
+    bookingStatus === 'boarded' ? 'You are on board.'
+    : inProgress ? 'The trip has started.'
+    : state.instanceStatus === 'completed' ? 'This trip has ended.'
+    : 'Booked. The driver has not started yet.';
+  const chip =
+    bookingStatus === 'boarded' ? 'On board'
+    : inProgress ? 'Driver on the way'
+    : state.instanceStatus === 'completed' ? 'Arrived'
+    : 'Booked';
+
   return (
     <section className="mt-4 space-y-3">
-      <p>
-        {bookingStatus === 'boarded' ? 'You are on board.'
-          : inProgress ? 'The trip has started.'
-          : state.instanceStatus === 'completed' ? 'This trip has ended.'
-          : 'Booked. The driver has not started yet.'}
-      </p>
-      <p className={f.state === 'live' ? 'font-medium text-green-700' : 'text-gray-700'}>{f.label}</p>
+      <Card className="space-y-2">
+        <Chip tone={bookingStatus === 'boarded' || inProgress ? 'brand' : 'muted'}>{chip}</Chip>
+        <p>{label}</p>
+        <p className={f.state === 'live' ? 'text-sm font-semibold text-brand' : 'text-sm text-muted'}>{f.label}</p>
+      </Card>
       <div className="flex flex-wrap gap-2">
         {QUICK_MESSAGES.passenger.map((t) => (
-          <button key={t} type="button" disabled={pending} onClick={() => quick(t)} className="rounded border px-2 py-1 text-sm">{t}</button>
+          <button key={t} type="button" disabled={pending} onClick={() => quick(t)} className="rounded-full border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink disabled:opacity-50">{t}</button>
         ))}
       </div>
       {note && <p role="status" className="text-sm">{note}</p>}

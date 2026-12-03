@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Avatar, Card, Chip } from '@/components/ui';
 import { readShareAction } from '@/features/safety/actions';
 import type { SharedTrip } from '@/features/safety/share';
 
@@ -13,18 +14,21 @@ const STATUS: Record<SharedTrip['status'], string> = {
 };
 
 export function ShareView({ trip }: { trip: SharedTrip | null }) {
-  if (!trip) return <p className="mt-4">This link is no longer available.</p>;
+  if (!trip) return <Card className="mt-4"><p>This link is no longer available.</p></Card>;
   return (
-    <section className="mt-4 space-y-2">
-      <p className="text-lg font-medium">{STATUS[trip.status]}</p>
-      <p className={trip.freshness.state === 'live' ? 'font-medium text-green-700' : 'text-gray-700'}>{trip.freshness.label}</p>
-      <dl className="text-sm text-gray-800">
-        <dt className="font-medium">Route</dt><dd>{trip.route}</dd>
-        <dt className="mt-1 font-medium">Driver</dt><dd>{trip.driver}</dd>
-        <dt className="mt-1 font-medium">Car</dt><dd>{trip.car}</dd>
-        <dt className="mt-1 font-medium">Plate</dt><dd>{trip.plate}</dd>
+    <Card as="section" className="mt-4 space-y-3">
+      <Chip tone={trip.status === 'on_the_way' ? 'brand' : 'muted'}>{STATUS[trip.status]}</Chip>
+      <p className={trip.freshness.state === 'live' ? 'font-semibold text-brand' : 'text-muted'}>{trip.freshness.label}</p>
+      <div className="flex items-center gap-3 border-t border-line pt-3">
+        <Avatar name={trip.driver} size="lg" />
+        <p className="min-w-0 break-words font-bold">{trip.driver}</p>
+      </div>
+      <dl className="space-y-2 text-sm">
+        <div><dt className="text-muted">Route</dt><dd className="break-words font-medium">{trip.route}</dd></div>
+        <div><dt className="text-muted">Car</dt><dd className="break-words font-medium">{trip.car}</dd></div>
+        <div><dt className="text-muted">Plate</dt><dd className="font-medium">{trip.plate}</dd></div>
       </dl>
-    </section>
+    </Card>
   );
 }
 

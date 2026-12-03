@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { Button, Card } from '@/components/ui';
 import { answerUnconfirmedAction } from '@/features/tripday/actions';
 
 export function Unconfirmed({ bookingId, driverName }: { bookingId: string; driverName: string }) {
@@ -19,13 +20,13 @@ export function Unconfirmed({ bookingId, driverName }: { bookingId: string; driv
   if (done === 'yes') return <p role="status" className="mt-4">Thanks, glad you got there.</p>;
   if (done === 'no') return <p role="status" className="mt-4">Thanks. Your payment will be refunded.</p>;
   return (
-    <section className="mt-4 space-y-2 rounded border p-4">
-      <p className="font-medium">Did you ride with {driverName}?</p>
+    <Card as="section" className="mt-4 space-y-3">
+      <p className="font-bold">Did you ride with {driverName}?</p>
       <div className="flex gap-2">
-        <button type="button" disabled={pending} onClick={() => answer(true)} className="rounded border px-3 py-2">Yes</button>
-        <button type="button" disabled={pending} onClick={() => answer(false)} className="rounded border px-3 py-2">No</button>
+        <Button variant="outline" disabled={pending} onClick={() => answer(true)}>Yes</Button>
+        <Button variant="outline" disabled={pending} onClick={() => answer(false)}>No</Button>
       </div>
-      {error && <p role="alert" className="text-sm text-red-700">Something went wrong, please try again.</p>}
-    </section>
+      {error && <p role="alert" className="text-sm text-danger">Something went wrong, please try again.</p>}
+    </Card>
   );
 }

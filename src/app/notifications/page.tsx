@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Card, Chip, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -21,25 +22,21 @@ export default async function NotificationsPage() {
     .eq("user_id", userId)
     .is("read_at", null);
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Notifications</h1>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Notifications" />
       {list.length === 0 ? (
-        <p className="mt-4 text-gray-600">Nothing yet.</p>
+        <EmptyState title="Nothing yet">Updates about your trips will show up here.</EmptyState>
       ) : (
-        <ul className="mt-4 divide-y rounded border">
+        <ul className="space-y-3">
           {list.map((n) => {
             const inner = (
               <>
-                <p className={n.read_at ? "font-medium" : "font-semibold"}>
-                  {n.title}
-                  {!n.read_at && (
-                    <span className="ml-2 rounded bg-black px-1.5 py-0.5 text-xs text-white">
-                      New
-                    </span>
-                  )}
+                <p className="flex items-start justify-between gap-2">
+                  <span className={`min-w-0 break-words ${n.read_at ? "font-medium" : "font-bold"}`}>{n.title}</span>
+                  {!n.read_at && <Chip tone="accent">New</Chip>}
                 </p>
-                <p className="text-sm text-gray-700">{n.body}</p>
-                <p className="text-xs text-gray-500">
+                <p className="mt-0.5 break-words text-sm text-ink">{n.body}</p>
+                <p className="mt-1 text-xs text-muted">
                   {new Date(n.created_at).toLocaleString("en-NG", {
                     timeZone: "Africa/Lagos",
                   })}
@@ -47,15 +44,9 @@ export default async function NotificationsPage() {
               </>
             );
             return (
-              <li key={n.id}>
-                {n.url ? (
-                  <Link href={n.url} className="block p-3 hover:bg-gray-50">
-                    {inner}
-                  </Link>
-                ) : (
-                  <div className="p-3">{inner}</div>
-                )}
-              </li>
+              <Card as="li" key={n.id}>
+                {n.url ? <Link href={n.url} className="block">{inner}</Link> : inner}
+              </Card>
             );
           })}
         </ul>

@@ -131,7 +131,7 @@ test('trip day: start, share, board, drop off, rate, payout and emergency', asyn
     await passenger.getByRole('link', { name: 'Trip day view' }).click();
     await expect(passenger).toHaveURL(new RegExp(`/rides/${bookingId}$`));
     await expect(passenger.getByText('Your boarding code')).toBeVisible();
-    const code = (await passenger.locator('p.text-4xl').innerText()).trim();
+    const code = (await passenger.locator('p.text-5xl').innerText()).trim();
     expect(code).toMatch(/^\d{4}$/);
 
     // 3. The passenger adds an emergency contact and creates a share link; a logged-out visitor sees it.

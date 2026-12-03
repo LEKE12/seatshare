@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Avatar, Card, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/guards";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { listConversations } from "@/features/chat/chat";
@@ -16,30 +17,28 @@ export default async function MessagesPage({
   const err = messageForCode(error);
   const list = await listConversations(createAdminSupabase(), userId);
   return (
-    <main className="mx-auto w-full max-w-md p-6">
-      <h1 className="text-2xl font-semibold">Messages</h1>
+    <main className="mx-auto w-full max-w-md p-4">
+      <PageHeader title="Messages" />
       {err && (
-        <p role="alert" className="mt-2 text-red-700">
+        <p role="alert" className="mb-3 text-danger">
           {err}
         </p>
       )}
       {list.length === 0 ? (
-        <p className="mt-4 text-gray-600">No conversations yet.</p>
+        <EmptyState title="No messages yet">Message a driver from your trip and the chat will show up here.</EmptyState>
       ) : (
-        <ul className="mt-4 divide-y rounded border">
+        <ul className="space-y-3">
           {list.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/messages/${c.id}`}
-                className="block p-3 hover:bg-gray-50"
-              >
-                <p className="font-medium">{c.otherName}</p>
-                <p className="text-sm text-gray-700">{c.route}</p>
-                <p className="truncate text-sm text-gray-600">
-                  {c.lastMessage ?? "No messages yet."}
-                </p>
+            <Card as="li" key={c.id} className="!p-0">
+              <Link href={`/messages/${c.id}`} className="flex items-center gap-3 p-4">
+                <Avatar name={c.otherName} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold">{c.otherName}</p>
+                  <p className="truncate text-xs text-muted">{c.route}</p>
+                  <p className="truncate text-sm">{c.lastMessage ?? "No messages yet."}</p>
+                </div>
               </Link>
-            </li>
+            </Card>
           ))}
         </ul>
       )}
