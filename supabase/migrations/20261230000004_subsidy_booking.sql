@@ -47,11 +47,12 @@ revoke all on function public._subsidy_max(public.company_subsidy_rules, bigint,
 grant execute on function public._subsidy_max(public.company_subsidy_rules, bigint, int, text, text) to service_role;
 
 -- The one rule for "the company will be charged this booking's subsidy": live bookings (a pending hold only while it is live
--- at p_now), completed and no_show. Passenger-cancelled, declined, expired, refunded, driver-cancelled, not_boarded and failed
--- bookings are not charged. Both the monthly cap and the prepaid reservation use it, so they cannot drift apart.
+-- at p_now), completed, no_show, and not_boarded (an unanswered "did you ride?" becomes completed and is charged; it only turns
+-- refund_due if the passenger says they did not ride). Passenger-cancelled, declined, expired, refunded, driver-cancelled and
+-- failed bookings are not charged. Both the monthly cap and the prepaid reservation use it, so they cannot drift apart.
 create function public._subsidy_charged(p_status text, p_hold_expires_at timestamptz, p_now timestamptz) returns boolean
 language sql immutable security definer set search_path = '' as $$
-  select p_status in ('requested', 'confirmed', 'boarded', 'completed', 'no_show')
+  select p_status in ('requested', 'confirmed', 'boarded', 'not_boarded', 'completed', 'no_show')
       or (p_status = 'pending_payment' and p_hold_expires_at > p_now);
 $$;
 revoke all on function public._subsidy_charged(text, timestamptz, timestamptz) from public, anon, authenticated;

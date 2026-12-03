@@ -242,7 +242,8 @@ select ok(not has_function_privilege('anon', 'public._grant_seat(uuid, timestamp
 select is(array(select s from unnest(array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show', 'not_boarded',
   'cancelled_by_passenger', 'cancelled_by_driver', 'declined', 'expired', 'payment_failed', 'refund_due']) s
   where public._subsidy_charged(s, now() + interval '1 minute', now())),
-  array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show'], 'only live, completed and no_show bookings are charged a subsidy');
+  array['pending_payment', 'requested', 'confirmed', 'boarded', 'completed', 'no_show', 'not_boarded'],
+  'only live, completed, no_show and not_boarded bookings are charged a subsidy');
 
 select * from finish();
 rollback;

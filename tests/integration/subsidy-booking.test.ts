@@ -278,6 +278,22 @@ describe('monthly cap', () => {
     expect(Number((await bookingOf(ada, second)).subsidy_kobo)).toBe(30000);
   });
 
+  it('a not_boarded subsidised ride still counts against the cap and the prepaid balance', async () => {
+    const { company, ada, driver } = await scene('prepaid', { kind: 'fixed', amount_kobo: 30000, monthly_cap_kobo: 50000 });
+    await seedPrepaid(company, driver, 40000);
+    const [first, second] = [await bookingInst(driver, '2026-12-03'), await bookingInst(driver, '2026-12-04')];
+    const r1 = await book(ada, first);
+    if (!r1.ok) throw new Error(r1.message);
+    await pay(r1.reference);
+    // The trip ended without the passenger boarding (end_instance); unanswered, complete_unconfirmed later charges it.
+    await db.from('bookings').update({ status: 'not_boarded' }).eq('id', (await bookingOf(ada, first)).id).throwOnError();
+    const { data: used } = await db.rpc('company_subsidy_used_at', { p_company: company, p_user: ada, p_month: '2026-12', p_now: NOW.toISOString() });
+    expect(Number(used)).toBe(30000);
+    const { data: avail } = await db.rpc('company_prepaid_available_at', { p_company: company, p_now: NOW.toISOString() });
+    expect(Number(avail)).toBe(10000);
+    expect((await quote(ada, second)).lines[0].subsidyKobo).toBe(10000);
+  });
+
   it('SQL refuses a hold whose subsidy breaks the rule or the cap', async () => {
     const { ada, inst } = await scene('invoice', { kind: 'fixed', amount_kobo: 30000, monthly_cap_kobo: 20000 });
     const hold = (subsidy: number) => db.rpc('create_booking_hold', {
