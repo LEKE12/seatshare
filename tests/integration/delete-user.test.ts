@@ -52,4 +52,36 @@ describe('deleteUserAndData', () => {
     expect(app2.error).toBeNull();
     await deleteUserAndData(db, other, new FakeNotifier(db));
   });
+
+  it('anonymises a company member who never rode and the admin who invited them, and drops their email codes (final review I-3)', async () => {
+    const admin = await makeUser();
+    const staff = await makeUser();
+    const { data: co } = await db.from('companies').insert({ name: 'Delete Co', billing_mode: 'invoice', monthly_fee_kobo: 0 })
+      .select('id').single().throwOnError();
+    await db.from('company_members').insert([
+      { company_id: co!.id, user_id: admin, role: 'admin', joined_via: 'admin' },
+      { company_id: co!.id, user_id: staff, role: 'staff', joined_via: 'invite' },
+    ]).throwOnError();
+    const now = new Date('2026-12-03T09:00:00Z');
+    await db.from('company_invites').insert({
+      token_hash: `del_${randomInt(1e9)}`, company_id: co!.id, email: 'staff@delete.test', invited_by: admin,
+      expires_at: '2026-12-10T09:00:00Z', accepted_by: staff, accepted_at: now.toISOString(),
+    }).throwOnError();
+    await db.from('company_email_codes').insert({
+      user_id: staff, company_id: co!.id, email: 'staff@delete.test', code_hash: 'h', expires_at: '2026-12-03T09:10:00Z',
+    }).throwOnError();
+
+    expect((await deleteUserAndData(db, staff, new FakeNotifier(db), () => now)).mode).toBe('anonymised');
+    const { data: p } = await db.from('profiles').select('status, first_name').eq('id', staff).single();
+    expect(p).toEqual({ status: 'removed', first_name: 'Removed' });
+    const { data: m } = await db.from('company_members').select('status').eq('user_id', staff).single();
+    expect(m!.status).toBe('removed');
+    expect((await db.from('company_email_codes').select('id').eq('user_id', staff)).data).toHaveLength(0);
+    const { data: inv } = await db.from('company_invites').select('email').eq('accepted_by', staff).single();
+    expect(inv!.email).not.toContain('delete.test'); // the work address is not kept on the accepted invite
+
+    expect((await deleteUserAndData(db, admin, new FakeNotifier(db), () => now)).mode).toBe('anonymised');
+    expect((await db.from('profiles').select('status').eq('id', admin).single()).data!.status).toBe('removed');
+    await db.from('companies').update({ status: 'suspended' }).eq('id', co!.id).throwOnError();
+  });
 });

@@ -283,6 +283,94 @@ describe('release of a subsidised booking', () => {
   });
 });
 
+describe('late passenger cancels hold the cap and the prepaid reservation (final review I-1)', () => {
+  /** A second instance of the same driver's group trip on another December day, for rebooking. */
+  async function secondInstance(driver: string, date: string) {
+    const t = await postTrip({ db, maps, now: () => NOW }, driver, { ...oneOff, oneOffDate: date });
+    if (!t.ok) throw new Error(t.message);
+    const { data: inst } = await db.from('trip_instances').select('id').eq('trip_id', t.tripId).single();
+    return { instanceId: inst!.id, pickupPosition: 0, dropoffPosition: 2, period: 'day' as const };
+  }
+  const used = async (company: string, user: string, at: Date) => {
+    const { data, error } = await db.rpc('company_subsidy_used_at', { p_company: company, p_user: user, p_month: '2026-12', p_now: iso(at) });
+    if (error) throw error;
+    return Number(data);
+  };
+
+  it('a ₦0 booking cancelled with no refund, then rebooked, cannot push company spend past the cap', async () => {
+    const s = await scene('invoice', { kind: 'full', monthly_cap_kobo: 65000 });
+    expect((await cancelBookingAsPassenger({ db, now: () => NO_REFUND_TIER }, s.ada, s.booking.id)).ok).toBe(true);
+    expect(await used(s.company, s.ada, NO_REFUND_TIER)).toBe(65000); // release will charge the whole seat
+    const req = await secondInstance(s.driver, '2026-12-10');
+    const q = await quoteBooking({ db, now: () => NO_REFUND_TIER }, s.ada, req);
+    if (!q.ok) throw new Error(q.message);
+    expect(q.quote.lines[0].subsidyKobo).toBe(0); // the cap is spent
+    // SQL refuses a hold that claims the subsidy anyway.
+    const { error } = await db.rpc('create_booking_hold', {
+      p_reference: `late_${randomInt(1e9)}`, p_passenger: s.ada, p_provider: 'none', p_now: iso(NO_REFUND_TIER), p_hold_minutes: 15,
+      p_items: [{ instance_id: req.instanceId, pickup_position: 0, dropoff_position: 2, segment_m: 15915, seat_price_kobo: 65000, booking_fee_kobo: 0, subsidy_kobo: 65000 }],
+    });
+    expect(error?.message).toContain('SUBSIDY_CHANGED');
+    // After release the cap holds what the ledger posted.
+    const at = await finish(s);
+    expect(await release(s.booking.id, at)).toBe(65000);
+    expect(await used(s.company, s.ada, at)).toBe(65000);
+    expect(await receivable(s.company)).toBe(65000);
+  });
+
+  it('a full-refund cancel still frees the cap', async () => {
+    const s = await scene('invoice', { kind: 'full', monthly_cap_kobo: 65000 });
+    expect((await cancelBookingAsPassenger({ db, now: () => NOW }, s.ada, s.booking.id)).ok).toBe(true);
+    expect(await used(s.company, s.ada, NOW)).toBe(0);
+    const req = await secondInstance(s.driver, '2026-12-10');
+    const q = await quoteBooking({ db, now: () => NOW }, s.ada, req);
+    if (!q.ok) throw new Error(q.message);
+    expect(q.quote.lines[0].subsidyKobo).toBe(65000);
+  });
+
+  it('prepaid: a half-tier cancel keeps its company share reserved until release, then the ledger holds it', async () => {
+    const s = await scene('prepaid', { kind: 'full' }, 100000);
+    expect((await cancelBookingAsPassenger({ db, now: () => HALF_TIER }, s.ada, s.booking.id)).ok).toBe(true);
+    expect(await available(s.company, HALF_TIER)).toBe(67500); // 100000 − floor(65000 × 50 / 100)
+    const at = await finish(s);
+    expect(await available(s.company, at)).toBe(67500);
+    expect(await release(s.booking.id, at)).toBe(32500);
+    expect(await prepaid(s.company)).toBe(67500);
+    expect(await available(s.company, at)).toBe(67500);
+    expect(await receivable(s.company)).toBe(0);
+  });
+
+  it('prepaid: a half-tier cancel of a part-paid booking reserves the pro-rata share', async () => {
+    const s = await scene('prepaid', { kind: 'percent', percent: 50 }, 100000);
+    expect(await available(s.company, NOW)).toBe(67500);
+    expect((await cancelBookingAsPassenger({ db, now: () => HALF_TIER }, s.ada, s.booking.id)).ok).toBe(true);
+    expect(await available(s.company, HALF_TIER)).toBe(83750); // the driver keeps 16250, so the company owes 16250
+    const at = await finish(s);
+    expect(await release(s.booking.id, at)).toBe(32500);
+    expect(await available(s.company, at)).toBe(83750);
+  });
+});
+
+describe('dispute refund before release (final review minor 3)', () => {
+  it('a part-paid subsidised booking: the company is charged 0, the passenger gets their part, the reservation is freed', async () => {
+    const s = await scene('prepaid', { kind: 'percent', percent: 50 }, 100000);
+    const at = await finish(s, 'completed');
+    expect(await available(s.company, at)).toBe(67500);
+    const admin = await makeUser({ admin: true });
+    await db.from('bookings').update({ disputed_at: iso(at) }).eq('id', s.booking.id).throwOnError();
+    const { error } = await db.rpc('resolve_dispute', { p_booking: s.booking.id, p_admin: admin, p_outcome: 'refund_seat', p_now: iso(at) });
+    if (error) throw error;
+    expect(await balance('refund_payable', { booking_id: s.booking.id })).toBe(32500);
+    expect(await balance('driver_payable', { booking_id: s.booking.id })).toBe(0);
+    expect(await balance('driver_available', { booking_id: s.booking.id })).toBe(0);
+    expect(await prepaid(s.company)).toBe(100000);
+    expect(await receivable(s.company)).toBe(0);
+    expect(await available(s.company, at)).toBe(100000);
+    expect(await release(s.booking.id, at)).toBe(0);
+    await expectBalanced(s.booking.id);
+  });
+});
+
 describe('dispute refund after release', () => {
   async function disputeAndResolve(bookingId: string, outcome: 'refund_seat' | 'refund_all', at: Date) {
     const admin = await makeUser({ admin: true });

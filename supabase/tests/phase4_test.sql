@@ -1,5 +1,5 @@
 begin;
-select plan(105);
+select plan(119);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -356,12 +356,91 @@ select results_eq($$select company_id::text from public.company_payments union a
   'a company admin reads only their own company payments and invoices');
 select throws_ok($$update public.company_invoices set status = 'paid'$$, '42501', null, 'company admins cannot write invoices');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a5","role":"authenticated"}';
-select is((select count(*)::int from public.company_payments) + (select count(*)::int from public.company_invoices), 4,
+select is((select count(*)::int from public.company_payments where company_id::text like '00000000-0000-0000-0000-0000000004c%')
+  + (select count(*)::int from public.company_invoices where company_id::text like '00000000-0000-0000-0000-0000000004c%'), 4,
   'platform admins read all company payments and invoices');
 reset role;
 set local role anon;
 select throws_ok($$select 1 from public.company_invoices$$, '42501', null, 'anon cannot read invoices');
 reset role;
+
+-- Final review fixes (20261230000009).
+-- I-2: company RLS follows account and company status. a1 is the active admin of Acme (c1), which has members, an invite, a
+-- payment and an invoice; a4 is active staff of Acme.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.companies) + (select count(*)::int from public.company_members)
+  + (select count(*)::int from public.company_invites) + (select count(*)::int from public.company_payments)
+  + (select count(*)::int from public.company_invoices) + (select count(*)::int from public.company_subsidy_rules), 1 + 3 + 1 + 1 + 1 + 1,
+  'an active company admin reads their company, members, invites, payments, invoices and rule');
+reset role;
+update public.profiles set status = 'paused' where id = '00000000-0000-0000-0000-0000000004a1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.companies) + (select count(*)::int from public.company_members)
+  + (select count(*)::int from public.company_invites) + (select count(*)::int from public.company_payments)
+  + (select count(*)::int from public.company_invoices) + (select count(*)::int from public.company_subsidy_rules), 0,
+  'a paused company admin reads no company, members, invites, payments, invoices or rule');
+select is((select count(*)::int from public._my_company_ids()) + (select count(*)::int from public._my_admin_company_ids()), 0,
+  'the RLS helpers return nothing for a paused account');
+reset role;
+update public.profiles set status = 'removed' where id = '00000000-0000-0000-0000-0000000004a1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.companies) + (select count(*)::int from public.company_members), 0,
+  'a removed account reads no company rows');
+reset role;
+update public.profiles set status = 'active' where id = '00000000-0000-0000-0000-0000000004a1';
+update public.companies set status = 'suspended' where id = '00000000-0000-0000-0000-0000000004c1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a1","role":"authenticated"}';
+select is((select count(*)::int from public.companies) + (select count(*)::int from public.company_members)
+  + (select count(*)::int from public.company_invites) + (select count(*)::int from public.company_payments)
+  + (select count(*)::int from public.company_invoices) + (select count(*)::int from public.company_subsidy_rules), 0,
+  'the admin of a suspended company reads no company, members, invites, payments, invoices or rule');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a4","role":"authenticated"}';
+select is((select count(*)::int from public.companies) + (select count(*)::int from public.company_members)
+  + (select count(*)::int from public.company_subsidy_rules), 0, 'staff of a suspended company read no company rows');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a3","role":"authenticated"}';
+select results_eq($$select name from public.companies$$, array['Beta'], 'staff of another, active company still read it');
+reset role;
+update public.companies set status = 'active' where id = '00000000-0000-0000-0000-0000000004c1';
+
+-- Minor 1: authenticated API reads of companies are limited to identity columns.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a4","role":"authenticated"}';
+select results_eq($$select id::text || '/' || name || '/' || status from public.companies$$,
+  array['00000000-0000-0000-0000-0000000004c1/Acme/active'], 'staff read their company''s id, name and status');
+select throws_ok($$select monthly_fee_kobo from public.companies$$, '42501', null, 'staff cannot read the company fee');
+select throws_ok($$select invite_code, billing_mode from public.companies$$, '42501', null, 'nor the invite code or billing mode');
+reset role;
+
+-- I-1: one shared rule for the cap and the prepaid reservation.
+select ok(case when to_regprocedure('public._subsidy_committed(public.bookings, timestamptz)') is null then false else
+  not has_function_privilege('anon', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute') end,
+  '_subsidy_committed is service_role only');
+-- I-3: anonymise_user stays service_role only.
+select ok(not has_function_privilege('anon', 'public.anonymise_user(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.anonymise_user(uuid, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.anonymise_user(uuid, timestamptz)', 'execute'), 'anonymise_user is service_role only');
+-- Every function this migration (re)defines is security definer with an empty search_path.
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public._my_company_ids()'), to_regprocedure('public._my_admin_company_ids()'),
+       to_regprocedure('public._subsidy_committed(public.bookings, timestamptz)'),
+       to_regprocedure('public.company_subsidy_used_at(uuid, uuid, text, timestamptz)'),
+       to_regprocedure('public.company_prepaid_available_at(uuid, timestamptz)'),
+       to_regprocedure('public.company_rides_report(uuid, text, timestamptz)'),
+       to_regprocedure('public.anonymise_user(uuid, timestamptz)'))),
+  7, 'the final-review functions are security definer with search_path = ''''');
+select ok(
+  (select bool_and(not has_function_privilege('anon', o, 'execute') and has_function_privilege('authenticated', o, 'execute'))
+   from unnest(array[to_regprocedure('public._my_company_ids()'), to_regprocedure('public._my_admin_company_ids()')]) o),
+  'the RLS helpers keep their grants (authenticated, not anon)');
 
 select * from finish();
 rollback;

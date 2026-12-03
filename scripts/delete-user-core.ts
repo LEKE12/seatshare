@@ -33,6 +33,9 @@ async function hasMoneyRows(db: AnyDb, uid: string): Promise<boolean> {
   if (await exists(db.from('bookings').select('id', head).eq('passenger_id', uid))) return true;
   if (await exists(db.from('ledger_entries').select('id', head).eq('driver_id', uid))) return true;
   if (await exists(db.from('driver_strikes').select('id', head).eq('driver_id', uid))) return true;
+  // Company membership and invites reference the profile with ON DELETE RESTRICT: keep (anonymise) such users.
+  if (await exists(db.from('company_members').select('user_id', head).eq('user_id', uid))) return true;
+  if (await exists(db.from('company_invites').select('token_hash', head).or(`invited_by.eq.${uid},accepted_by.eq.${uid}`))) return true;
   const { data: trips, error } = await db.from('trips').select('id').eq('driver_id', uid);
   if (error) throw new Error(`Could not list trips for ${uid}: ${error.message}`);
   const tripIds = (trips ?? []).map((t: { id: string }) => t.id);
@@ -45,7 +48,8 @@ async function hasMoneyRows(db: AnyDb, uid: string): Promise<boolean> {
 
 /**
  * Removes the user's stored files. A user with no money rows is deleted (foreign keys cascade the rest).
- * A user with payments, ledger rows or bookings on their trips is anonymised instead, so the ledger survives:
+ * A user with payments, ledger rows or bookings on their trips, or who has ever been in a company or sent or accepted a
+ * company invite, is anonymised instead, so the ledger and the company's records survive:
  * the auth user is kept, detached from its phone and banned. Throws on any failure.
  */
 export async function deleteUserAndData(db: AnyDb, uid: string, notifier: Notifier, now: () => Date = () => new Date()): Promise<{ files: number; mode: 'deleted' | 'anonymised' }> {

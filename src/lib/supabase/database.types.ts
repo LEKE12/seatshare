@@ -2275,6 +2275,16 @@ export type Database = {
         Args: { p_hold_expires_at: string; p_now: string; p_status: string };
         Returns: boolean;
       };
+      _subsidy_committed: {
+        Args: {
+          p_b: Omit<
+            Database["public"]["Tables"]["bookings"]["Row"],
+            Database["public"]["Tables"]["bookings"]["ComputedFields"]
+          >;
+          p_now: string;
+        };
+        Returns: number;
+      };
       _subsidy_max: {
         Args: {
           p_dropoff_place: string;

@@ -43,7 +43,7 @@ function InvoiceCard({ inv, mode }: { inv: Invoice; mode: 'invoice' | 'prepaid' 
         )}
         {adjust !== 0 && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted">{adjust > 0 ? 'Earlier charges' : 'Credit applied'}</dt>
+            <dt className="text-muted">{adjust > 0 ? 'Other charges not on earlier invoices' : 'Already billed, paid or refunded'}</dt>
             <dd>{adjust > 0 ? formatNaira(adjust) : `−${formatNaira(-adjust)}`}</dd>
           </div>
         )}
