@@ -1,5 +1,5 @@
 begin;
-select plan(101);
+select plan(104);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -45,6 +45,16 @@ select throws_ok(
   $$insert into public.company_members (company_id, user_id, role, joined_via) values
     ('00000000-0000-0000-0000-0000000004c2', '00000000-0000-0000-0000-0000000004a2', 'staff', 'code')$$,
   '23505', null, 'one active membership per user');
+
+select ok(not has_function_privilege('anon', 'public.company_rides_report(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_rides_report(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.company_rides_report(uuid, text, timestamptz)', 'execute'), 'company_rides_report is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.company_usage_by_staff(uuid, text, timestamptz)', 'execute'), 'company_usage_by_staff is service_role only');
+select ok(not has_function_privilege('anon', 'public.company_month_summary(uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.company_month_summary(uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.company_month_summary(uuid, text, timestamptz)', 'execute'), 'company_month_summary is service_role only');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a2","role":"authenticated"}';

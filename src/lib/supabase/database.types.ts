@@ -2464,6 +2464,21 @@ export type Database = {
         Args: { p_company: string; p_now: string };
         Returns: number;
       };
+      company_month_summary: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: { rides: number; subsidy_kobo: number }[];
+      };
+      company_rides_report: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: {
+          booking_id: string; company_paid_kobo: number; departure_at: string; is_ride: boolean; passenger_id: string;
+          route: string; seat_kobo: number; staff_name: string; staff_paid_kobo: number; status: string;
+        }[];
+      };
+      company_usage_by_staff: {
+        Args: { p_company: string; p_month: string; p_now: string };
+        Returns: { cap_kobo: number; rides: number; staff_id: string; staff_name: string; subsidy_kobo: number }[];
+      };
       company_subsidy_used: {
         Args: { p_company: string; p_month: string; p_user: string };
         Returns: number;
