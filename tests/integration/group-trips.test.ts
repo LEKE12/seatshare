@@ -215,4 +215,33 @@ describe('group trip visibility', () => {
     const mine = await listMyBookings(db, staff, ['confirmed']);
     expect(mine).toHaveLength(1);
   });
+
+  it('stops the company side when the driver leaves: group trip gone, both trip public with the public fee', async () => {
+    const acme = await makeCompany();
+    const driver = await makeUser({ driver: true });
+    const staff = await makeUser();
+    await join(acme, driver);
+    await join(acme, staff);
+    const groupTrip = await post(driver, 'group');
+    const bothTrip = await post(driver, 'both');
+    const groupInst = await firstInstance(groupTrip);
+    expect((await find(staff)).map((r) => r.tripId)).toEqual(expect.arrayContaining([groupTrip, bothTrip]));
+
+    await db.from('company_members').update({ status: 'removed', removed_at: NOW.toISOString() }).eq('user_id', driver).throwOnError();
+
+    const after = await find(staff);
+    expect(after.map((r) => r.tripId)).not.toContain(groupTrip);
+    const both = after.find((r) => r.tripId === bothTrip)!;
+    expect(both.companyName).toBeNull();
+    expect(both.bookingFeeKobo).toBe(10000);
+    expect(await getInstanceDetail({ db, now: () => NOW }, staff, groupInst, 0, 2)).toBeNull();
+    const { error } = await db.rpc('create_booking_hold', {
+      p_reference: `ss_${randomInt(1e9)}`, p_passenger: staff, p_provider: 'fake', p_now: NOW.toISOString(), p_hold_minutes: 15,
+      p_items: [{ instance_id: groupInst, pickup_position: 0, dropoff_position: 2, segment_m: 10000, seat_price_kobo: 100000, booking_fee_kobo: 10000 }],
+    });
+    expect(error?.message).toBe('NOT_AVAILABLE');
+    const q2 = await quoteBooking({ db, now: () => NOW }, staff, request(await firstInstance(bothTrip)));
+    if (!q2.ok) throw new Error(q2.message);
+    expect(q2.quote.lines[0].bookingFeeKobo).toBe(10000);
+  });
 });

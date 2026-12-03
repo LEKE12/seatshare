@@ -1,5 +1,5 @@
 begin;
-select plan(55);
+select plan(57);
 
 insert into auth.users (id, phone, aud, role) values
   ('00000000-0000-0000-0000-0000000004a1', '2348000004001', 'authenticated', 'authenticated'),
@@ -184,6 +184,16 @@ select results_eq($$select id::text from public.trips where id in ('00000000-000
 reset role;
 select is(public.can_view_trip('00000000-0000-0000-0000-0000000004a3', '00000000-0000-0000-0000-00000000d001'), false, 'can_view_trip hides a group trip from a non-member');
 select is(public.can_view_trip('00000000-0000-0000-0000-0000000004a4', '00000000-0000-0000-0000-00000000d001'), true, 'can_view_trip shows it to a member');
+
+-- A trip's company audience needs its driver to still be a member (a2 was removed).
+insert into public.trips (id, driver_id, kind, departure_time, one_off_date, seats_offered, rate_per_km_kobo, visibility, company_id) values
+  ('00000000-0000-0000-0000-00000000d003', '00000000-0000-0000-0000-0000000004a2', 'one_off', '06:45', '2026-12-31', 3, 4000, 'group', '00000000-0000-0000-0000-0000000004c1'),
+  ('00000000-0000-0000-0000-00000000d004', '00000000-0000-0000-0000-0000000004a2', 'one_off', '06:45', '2026-12-31', 3, 4000, 'both', '00000000-0000-0000-0000-0000000004c1');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000004a4","role":"authenticated"}';
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000d003'), 0, 'a member does not see the group trip of a driver who left');
+select is((select count(*)::int from public.trips where id = '00000000-0000-0000-0000-00000000d004'), 1, 'the both trip of a driver who left stays public');
+reset role;
 
 select * from finish();
 rollback;

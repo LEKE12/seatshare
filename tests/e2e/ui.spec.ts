@@ -158,3 +158,9 @@ test('log out: ends the session and protects signed-in pages', async ({ browser 
     await ctx.close();
   }
 });
+
+test('an unavailable ride (e.g. a group trip opened by a non-member) shows the friendly message', async ({ page }) => {
+  await page.goto('/trips/00000000-0000-0000-0000-000000000000?p=0&d=1');
+  await expect(page.getByText("This ride isn't available.")).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Find a ride' }).first()).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getMembership } from '@/features/companies/queries';
 import { displayName } from '@/features/chat/chat';
 
 const NOT_APPROVED = 'Only approved drivers can post trips.';
@@ -35,6 +36,8 @@ export type DriverTripSummary = {
   status: 'active' | 'stopped';
   stops: Array<{ position: number; name: string }>;
   nextDepartureAt: string | null;
+  /** A group or both trip whose driver is no longer in the trip's company. */
+  companyPaused: boolean;
 };
 
 export async function listDriverTrips(db: SupabaseClient, driverId: string, now: Date = new Date()): Promise<DriverTripSummary[]> {
@@ -44,6 +47,7 @@ export async function listDriverTrips(db: SupabaseClient, driverId: string, now:
     .eq('driver_id', driverId)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`list trips: ${error.message}`);
+  const membership = (data ?? []).some((t) => t.visibility !== 'public') ? await getMembership(db, driverId) : null;
   return (data ?? []).map((t) => {
     const next = (t.trip_instances as Array<{ departure_at: string; status: string }>)
       .filter((i) => i.status === 'scheduled' && new Date(i.departure_at).getTime() > now.getTime())
@@ -63,6 +67,7 @@ export async function listDriverTrips(db: SupabaseClient, driverId: string, now:
       status: t.status,
       stops: [...(t.trip_stops as Array<{ position: number; name: string }>)].sort((x, y) => x.position - y.position),
       nextDepartureAt: next ?? null,
+      companyPaused: t.visibility !== 'public' && membership?.companyId !== t.company_id,
     };
   });
 }

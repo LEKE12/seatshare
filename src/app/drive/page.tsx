@@ -66,6 +66,7 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Chip tone="muted">{t.kind === 'one_off' ? 'One-off' : 'Repeating'}</Chip>
               {t.womenOnly && <Chip tone="women">Women only</Chip>}
+              {t.companyPaused && <Chip tone="muted">Company trip paused: you&apos;re no longer in the company</Chip>}
               {t.status === 'stopped' && <Chip tone="muted">Stopped</Chip>}
             </div>
             <p className="mt-2 text-sm text-muted">

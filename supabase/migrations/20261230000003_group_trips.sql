@@ -8,6 +8,7 @@ alter table public.trips
   add column company_id uuid references public.companies on delete restrict,
   add constraint trips_visibility_company check ((visibility = 'public') = (company_id is null));
 
+-- A trip's company audience (group/both) only works while its driver is still an active member too.
 -- Is this user an active member of this (active) company? Server-side only (service role).
 create function public._is_company_member(p_user uuid, p_company uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -27,6 +28,14 @@ $$;
 revoke all on function public._i_am_company_member(uuid) from public;
 grant execute on function public._i_am_company_member(uuid) to anon, authenticated, service_role;
 
+-- RLS helper for group trips: the JWT user is a member and the trip's driver still is too.
+create function public._i_am_company_trip_viewer(p_company uuid, p_driver uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public._i_am_company_member(p_company) and public._is_company_member(p_driver, p_company);
+$$;
+revoke all on function public._i_am_company_trip_viewer(uuid, uuid) from public;
+grant execute on function public._i_am_company_trip_viewer(uuid, uuid) to anon, authenticated, service_role;
+
 -- trips_select: keep the owner and active-driver rules; group trips also need membership of the trip's company.
 drop policy trips_select on public.trips;
 create policy trips_select on public.trips
@@ -37,7 +46,7 @@ create policy trips_select on public.trips
       status = 'active'
       and public.driver_is_active(driver_id)
       and (not women_only or public.is_verified_woman())
-      and (visibility <> 'group' or public._i_am_company_member(company_id))
+      and (visibility <> 'group' or public._i_am_company_trip_viewer(company_id, driver_id))
     )
   );
 
@@ -55,7 +64,7 @@ language sql stable security definer set search_path = '' as $$
             not t.women_only
             or coalesce((select p.gender = 'female' and p.verification_status = 'verified' from public.profiles p where p.id = p_user), false)
           )
-          and (t.visibility <> 'group' or public._is_company_member(p_user, t.company_id))
+          and (t.visibility <> 'group' or (public._is_company_member(p_user, t.company_id) and public._is_company_member(t.driver_id, t.company_id)))
         )
       )
   );
@@ -141,7 +150,7 @@ language sql stable security definer set search_path = '' as $$
          t.rate_per_km_kobo, t.women_only, t.no_smoking, t.has_ac, t.quiet_ride,
          st.rating_avg, coalesce(st.trips_count, 0),
          t.visibility,
-         case when t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id) then co.name end
+         case when t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id) and public._is_company_member(t.driver_id, t.company_id) then co.name end
   from public.trip_instances i
   join public.trips t on t.id = i.trip_id
   join public.profiles dp on dp.id = t.driver_id
@@ -178,8 +187,8 @@ language sql stable security definer set search_path = '' as $$
     and t.driver_id is distinct from p_viewer
     and (not t.women_only or coalesce(p_viewer_is_verified_female, false))
     and (not coalesce(p_women_drivers_only, false) or dp.gender = 'female')
-    and (t.visibility = 'public' or public._is_company_member(p_viewer, t.company_id) or t.visibility = 'both')
-    and (not coalesce(p_company_only, false) or (t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id)))
+    and (t.visibility <> 'group' or (public._is_company_member(p_viewer, t.company_id) and public._is_company_member(t.driver_id, t.company_id)))
+    and (not coalesce(p_company_only, false) or (t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id) and public._is_company_member(t.driver_id, t.company_id)))
   order by strikes_30d.n asc, 7, 1;
 $$;
 revoke all on function public.search_trips(float8, float8, float8, float8, timestamptz, timestamptz, int, uuid, boolean, boolean, timestamptz, boolean)
@@ -206,7 +215,7 @@ language sql stable security definer set search_path = '' as $$
          t.rate_per_km_kobo, t.women_only, t.no_smoking, t.has_ac, t.quiet_ride,
          st.rating_avg, coalesce(st.trips_count, 0),
          t.visibility,
-         case when t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id) then co.name end
+         case when t.visibility <> 'public' and public._is_company_member(p_viewer, t.company_id) and public._is_company_member(t.driver_id, t.company_id) then co.name end
   from public.trip_instances i
   join public.trips t on t.id = i.trip_id
   join public.profiles dp on dp.id = t.driver_id
@@ -228,13 +237,13 @@ language sql stable security definer set search_path = '' as $$
     and i.departure_at > p_now
     and t.driver_id is distinct from p_viewer
     and (not t.women_only or coalesce(p_viewer_is_verified_female, false))
-    and (t.visibility <> 'group' or public._is_company_member(p_viewer, t.company_id));
+    and (t.visibility <> 'group' or (public._is_company_member(p_viewer, t.company_id) and public._is_company_member(t.driver_id, t.company_id)));
 $$;
 revoke all on function public.instance_detail(uuid, int, int, uuid, boolean, timestamptz) from public, anon, authenticated;
 grant execute on function public.instance_detail(uuid, int, int, uuid, boolean, timestamptz) to service_role;
 
 -- ---------- create_booking_hold ----------
--- A group trip needs a member passenger (NOT_AVAILABLE). A member booking a group or both trip of their company pays no booking fee.
+-- A group trip needs a member passenger and a driver who is still a member (NOT_AVAILABLE). A member booking a group or both trip of their company pays no booking fee.
 
 create or replace function public.create_booking_hold(
   p_reference text, p_passenger uuid, p_provider text, p_now timestamptz, p_hold_minutes int, p_items jsonb
@@ -271,10 +280,11 @@ begin
            (x ->> 'booking_fee_kobo')::bigint as booking_fee_kobo
     from jsonb_array_elements(p_items) x order by 1
   loop
-    select i.id, i.status, i.departure_at, i.seats_offered, t.booking_mode, t.visibility, t.company_id into v_inst
+    select i.id, i.status, i.departure_at, i.seats_offered, t.booking_mode, t.visibility, t.company_id, t.driver_id into v_inst
       from public.trip_instances i join public.trips t on t.id = i.trip_id where i.id = v_item.instance_id;
     if not found or v_inst.status <> 'scheduled' then raise exception 'UNAVAILABLE'; end if;
-    v_member := public._is_company_member(p_passenger, v_inst.company_id);
+    -- The company audience needs the driver to still be a member too.
+    v_member := public._is_company_member(p_passenger, v_inst.company_id) and public._is_company_member(v_inst.driver_id, v_inst.company_id);
     if v_inst.visibility = 'group' and not v_member then raise exception 'NOT_AVAILABLE'; end if;
     if v_inst.departure_at <= p_now then raise exception 'DEPARTED'; end if;
     if v_inst.booking_mode = 'approve' and v_inst.departure_at - interval '15 minutes' <= p_now then raise exception 'TOO_CLOSE'; end if;
