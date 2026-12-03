@@ -4,8 +4,9 @@ import { formatNaira } from "@/lib/money";
 import type { Job, JobDeps } from "./run";
 
 /**
- * A pending refund or payout idle this long is re-driven with its original ref, after asking the provider whether the
- * earlier attempt landed. After 5 attempts the row becomes failed_final and /admin/money shows it to staff.
+ * A pending refund or payout idle this long × 2^attempts is re-driven with its original ref, after asking the provider
+ * whether the earlier attempt landed. Only a confirmed provider failure or a failed re-send uses an attempt; a lookup
+ * that throws (provider unreachable) does not. After 5 attempts the row becomes failed_final and /admin/money shows it.
  */
 export const STALE_PENDING_MINUTES = 10;
 
@@ -22,7 +23,10 @@ async function driveRefund(deps: JobDeps, c: Claim): Promise<number> {
     amountKobo: c.amount,
     refundRef: c.refundRef,
   });
-  if (r.status === "pending") return 0;
+  if (r.status === "pending") {
+    await keepProviderRef(deps, c.refundRef, r.providerRef);
+    return 0;
+  }
   try {
     return await finaliseRefund(deps, c, r.status === "success", r.providerRef);
   } catch (e) {
@@ -30,6 +34,21 @@ async function driveRefund(deps: JobDeps, c: Claim): Promise<number> {
     if (e instanceof Error && /NOT_PENDING/.test(e.message)) return 0;
     throw e;
   }
+}
+
+/**
+ * The provider took the refund but has not finished it (e.g. Paystack `needs-attention`): keep its id on the still
+ * pending row, so the re-drive asks about exactly that refund instead of searching the provider's refund list.
+ */
+async function keepProviderRef(deps: JobDeps, refundRef: string, providerRef: string | undefined): Promise<void> {
+  if (!providerRef) return;
+  const { error } = await deps.db
+    .from("refunds")
+    .update({ provider_ref: providerRef })
+    .eq("refund_ref", refundRef)
+    .eq("status", "pending")
+    .is("provider_ref", null);
+  if (error) console.error("refund provider_ref save failed for", refundRef, error.message);
 }
 
 /** record_refund, then tells the passenger on success. Returns the kobo refunded (0 on failure). */
@@ -95,36 +114,65 @@ export async function refundPayment(deps: JobDeps, paymentId: string, now: Date)
 
 /**
  * Re-drives one claimed stale refund. The provider is asked first whether the earlier attempt landed: success or failed
- * is recorded without a new call; pending gives the claim's attempt back and leaves the row for later; only not_found
- * re-sends, with the same refund_ref. Returns the kobo refunded.
+ * is recorded without a new call (a failure uses an attempt, in record_refund); pending leaves the row for later; only
+ * not_found re-sends, with the same refund_ref, and a re-send that does not succeed uses an attempt. A lookup that
+ * throws uses none: the row is simply asked again after its backoff. Returns the kobo refunded.
  */
 async function redriveRefund(deps: JobDeps, c: Claim, claimedAt: Date): Promise<number> {
+  const { data: row, error } = await deps.db.from("refunds").select("provider_ref").eq("refund_ref", c.refundRef).maybeSingle();
+  if (error) throw new Error(error.message);
   const found = await deps.payments.lookupRefund({
     reference: c.reference,
     refundRef: c.refundRef,
     amountKobo: c.amount,
     claimedAt,
+    ...(row?.provider_ref ? { providerRef: row.provider_ref as string } : {}),
   });
   switch (found.status) {
     case "success":
       return finaliseRefund(deps, c, true, found.providerRef);
-    case "pending": {
-      const { error } = await deps.db.rpc("release_refund_attempt", { p_refund_ref: c.refundRef });
-      if (error) throw new Error(error.message);
+    case "pending":
       return 0;
-    }
-    case "failed": {
-      // The claim's attempt was this same failed try: give it back so record_refund counts it once.
-      const { error } = await deps.db.rpc("release_refund_attempt", { p_refund_ref: c.refundRef });
-      if (error) throw new Error(error.message);
+    case "failed":
       return finaliseRefund(deps, c, false, found.providerRef);
-    }
     case "not_found":
-      return driveRefund(deps, c);
+      return resendRefund(deps, c);
   }
 }
 
-/** Re-drives pending refunds older than STALE_PENDING_MINUTES. A row that fails its 5th re-drive becomes failed_final. */
+/** A re-send after the provider had no record. A re-send that throws or gets no clear answer uses an attempt. */
+async function resendRefund(deps: JobDeps, c: Claim): Promise<number> {
+  let r: Awaited<ReturnType<JobDeps["payments"]["refund"]>>;
+  try {
+    r = await deps.payments.refund({ reference: c.reference, amountKobo: c.amount, refundRef: c.refundRef });
+  } catch (e) {
+    await countFailedResend(deps, c.refundRef);
+    throw e;
+  }
+  if (r.status === "pending") {
+    await keepProviderRef(deps, c.refundRef, r.providerRef);
+    await countFailedResend(deps, c.refundRef);
+    return 0;
+  }
+  try {
+    // A provider failure is counted by record_refund.
+    return await finaliseRefund(deps, c, r.status === "success", r.providerRef);
+  } catch (e) {
+    if (e instanceof Error && /NOT_PENDING/.test(e.message)) return 0;
+    throw e;
+  }
+}
+
+async function countFailedResend(deps: JobDeps, refundRef: string): Promise<void> {
+  const { data: status, error } = await deps.db.rpc("fail_refund_attempt", { p_refund_ref: refundRef });
+  if (error) throw new Error(error.message);
+  if (status === "failed_final") console.error("refund gave up after its last attempt; staff must resolve", refundRef);
+}
+
+/**
+ * Re-drives pending refunds idle for STALE_PENDING_MINUTES × 2^attempts. Errors are logged; a lookup error (provider
+ * unreachable) uses no attempt.
+ */
 async function redrivePendingRefunds(deps: JobDeps, now: Date): Promise<number> {
   const { data, error } = await deps.db.rpc("claim_stale_refunds", {
     p_now: now.toISOString(),
@@ -142,14 +190,9 @@ async function redrivePendingRefunds(deps: JobDeps, now: Date): Promise<number> 
       );
       if (done > 0) n++;
     } catch (e) {
+      // A webhook may have settled the row while we asked: nothing left to do.
+      if (e instanceof Error && /NOT_PENDING/.test(e.message)) continue;
       console.error("refund re-drive failed for", row.refund_ref, e);
-      try {
-        const { data: status, error: fe } = await deps.db.rpc("fail_refund_attempt", { p_refund_ref: row.refund_ref });
-        if (fe) throw new Error(fe.message);
-        if (status === "failed_final") console.error("refund gave up after its last attempt; staff must resolve", row.refund_ref);
-      } catch (e2) {
-        console.error("refund attempt cap check failed for", row.refund_ref, e2);
-      }
     }
   }
   return n;

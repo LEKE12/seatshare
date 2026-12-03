@@ -19,6 +19,6 @@ describe('GET /api/jobs/run', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(Object.keys(body.result)).toEqual(JOBS.map((j) => j.name));
-    expect(maxDuration).toBe(60);
+    expect(maxDuration).toBe(300);
   });
 });

@@ -31,6 +31,7 @@ export interface PaymentProvider {
    * Asks whether an earlier refund attempt landed. Called only when re-driving a stuck claim, never on the first send.
    * The provider may not take our refundRef, so it can match on the payment reference, amount and claim time instead.
    * providerRef: the provider's id for this refund, when we stored one; the answer is then about that refund only.
+   * 'not_found' (which re-sends) only when the provider shows there is no such refund; when in doubt, 'pending'.
    */
   lookupRefund(input: {
     reference: string;

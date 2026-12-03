@@ -3,7 +3,8 @@ import { env } from '@/lib/env';
 import { buildJobDeps } from '@/features/jobs/deps';
 import { runJobs } from '@/features/jobs/run';
 
-export const maxDuration = 60;
+// runJobs stops starting new jobs after 240 s (JOBS_BUDGET_MS), leaving room for the one in flight.
+export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 function authorized(req: Request): boolean {

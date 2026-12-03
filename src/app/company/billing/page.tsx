@@ -10,10 +10,11 @@ import {
   confirmCompanyPayment, getBillingSummary, invoiceAdjustmentKobo, isCompanyReference, type Invoice,
 } from '@/features/companies/billing';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
+import { firstParam, returnReference, type SearchParamValue } from '@/lib/search-params';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { e?: string; done?: string; reference?: string };
+type SP = { e?: SearchParamValue; done?: SearchParamValue; reference?: SearchParamValue; trxref?: SearchParamValue };
 
 /** The outcome of a checkout the admin just came back from, after an idempotent confirm. Null for anything not theirs. */
 async function returnedPayment(db: ReturnType<typeof createAdminSupabase>, companyId: string, reference: string | undefined) {
@@ -65,10 +66,11 @@ export default async function CompanyBillingPage({ searchParams }: { searchParam
   const { companyId } = await requireCompanyAdmin();
   const sp = await searchParams;
   const db = createAdminSupabase();
-  const returned = await returnedPayment(db, companyId, sp.reference);
+  const reference = returnReference(sp);
+  const returned = await returnedPayment(db, companyId, reference);
   const b = await getBillingSummary(db, companyId, new Date());
-  const done = companyMessageForCode(sp.done);
-  const error = companyMessageForCode(sp.e);
+  const done = companyMessageForCode(firstParam(sp.done));
+  const error = companyMessageForCode(firstParam(sp.e));
   const held = b.prepaidKobo - b.availableKobo;
   const unbilled = b.owedKobo - b.invoices.filter((i) => i.status === 'open').reduce((a, i) => a + i.amountDueKobo, 0);
   return (
@@ -89,7 +91,7 @@ export default async function CompanyBillingPage({ searchParams }: { searchParam
           {returned.status === 'initialized' && (
             <p>
               Waiting for payment confirmation…{' '}
-              <Link href={`/company/billing?reference=${encodeURIComponent(sp.reference ?? '')}`} className="font-semibold text-brand underline">Refresh</Link>
+              <Link href={`/company/billing?reference=${encodeURIComponent(reference ?? '')}`} className="font-semibold text-brand underline">Refresh</Link>
             </p>
           )}
           {returned.status === 'failed' && <p role="alert" className="text-danger">Payment failed — no money was taken.</p>}

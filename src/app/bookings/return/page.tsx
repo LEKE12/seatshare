@@ -9,15 +9,18 @@ import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings, listRequestsOfPayment } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
 import { getNotifier } from '@/features/notify/get-notifier';
+import { returnReference, type SearchParamValue } from '@/lib/search-params';
 
 async function capturedKobo(db: ReturnType<typeof createAdminSupabase>, paymentId: string): Promise<number> {
   const { data } = await db.from('ledger_entries').select('debit_kobo').eq('payment_id', paymentId).eq('account', 'paystack_cash');
   return (data ?? []).reduce((a, r) => a + Number(r.debit_kobo), 0);
 }
 
-export default async function ReturnPage({ searchParams }: { searchParams: Promise<{ reference?: string }> }) {
+export default async function ReturnPage(
+  { searchParams }: { searchParams: Promise<{ reference?: SearchParamValue; trxref?: SearchParamValue }> },
+) {
   const { userId } = await requireUser();
-  const reference = String((await searchParams).reference ?? '');
+  const reference = returnReference(await searchParams) ?? '';
   const db = createAdminSupabase();
   const { data: pay } = await db.from('payments').select('id, passenger_id').eq('reference', reference).maybeSingle();
   if (!pay || pay.passenger_id !== userId) notFound();

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaystackPaymentProvider, type RecipientCache } from '@/features/booking/payments/paystack-provider';
+import { PaystackPaymentProvider, placeholderEmail, type RecipientCache } from '@/features/booking/payments/paystack-provider';
 import { PaystackBankResolver } from '@/features/driver/paystack-bank-resolver';
 import { parseEnv, webhookSecret } from '@/lib/env';
 
@@ -69,7 +69,7 @@ describe('initializeCharge', () => {
       reference: 'ss_0123456789abcdef01234567',
       amountKobo: 150000,
       passengerId: '7f3a9c12-4b5e-4d6f-8a9b-0c1d2e3f4a5b',
-      callbackUrl: 'http://localhost:3000/bookings/return?reference=ss_0123456789abcdef01234567',
+      callbackUrl: 'http://localhost:3000/bookings/return',
     });
     expect(r).toEqual({ authorizationUrl: 'https://checkout.paystack.com/0peioxfhpn' });
     expect(calls).toHaveLength(1);
@@ -78,13 +78,24 @@ describe('initializeCharge', () => {
     expectAuthed(calls[0]);
     expect(calls[0].headers['content-type']).toBe('application/json');
     expect(calls[0].body).toEqual({
-      email: 'p7f3a9c12-4b5@pay.seatshare.ng',
+      email: 'p7f3a9c12-4b5@pay.seatshare.invalid',
       amount: 150000,
       reference: 'ss_0123456789abcdef01234567',
-      callback_url: 'http://localhost:3000/bookings/return?reference=ss_0123456789abcdef01234567',
+      callback_url: 'http://localhost:3000/bookings/return',
       currency: 'NGN',
       channels: ['card', 'bank', 'ussd', 'bank_transfer'],
     });
+  });
+
+  it('the placeholder email is on the APP_URL host (pay.<host>); local hosts get pay.seatshare.invalid', () => {
+    const id = '7f3a9c12-4b5e-4d6f-8a9b-0c1d2e3f4a5b';
+    expect(placeholderEmail(id, 'https://seatshare.example.ng')).toBe('p7f3a9c12-4b5@pay.seatshare.example.ng');
+    expect(placeholderEmail(id, 'https://App.SeatShare.example:8443/x')).toBe('p7f3a9c12-4b5@pay.app.seatshare.example');
+    for (const local of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000', 'http://dev.localhost', 'http://myhost']) {
+      expect(placeholderEmail(id, local)).toBe('p7f3a9c12-4b5@pay.seatshare.invalid');
+    }
+    // the test env's APP_URL is http://localhost:3000
+    expect(placeholderEmail(id)).toBe('p7f3a9c12-4b5@pay.seatshare.invalid');
   });
 
   it("uses the user's email when the lookup finds one, else the placeholder", async () => {
@@ -96,7 +107,7 @@ describe('initializeCharge', () => {
     const failing = new PaystackPaymentProvider({ secretKey: SECRET, recipients: memoryCache(), emailFor: async () => { throw new Error('db down'); } });
     await failing.initializeCharge({ reference: 'ss_c', amountKobo: 100, passengerId: '7f3a9c12-4b5e-4d6f-8a9b-0c1d2e3f4a5b', callbackUrl: 'http://x/y' });
     expect(calls.map((c) => (c.body as { email: string }).email)).toEqual([
-      'ada@example.com', 'p7f3a9c12-4b5@pay.seatshare.ng', 'p7f3a9c12-4b5@pay.seatshare.ng',
+      'ada@example.com', 'p7f3a9c12-4b5@pay.seatshare.invalid', 'p7f3a9c12-4b5@pay.seatshare.invalid',
     ]);
   });
 
@@ -205,18 +216,23 @@ describe('refund', () => {
 describe('lookupRefund', () => {
   // refund-list.json: a processed ₦500 from yesterday, a pending ₦500 today at 10:00:05, a processed ₦200 today,
   // all on transaction 4099260516 (verify-success.json's id).
+  const REF = 'ss_0123456789abcdef01234567';
   const claimedAt = new Date('2026-12-02T10:00:00Z');
   const look = (amountKobo = 50000, at = claimedAt) =>
-    provider().lookupRefund({ reference: 'ss_0123456789abcdef01234567', refundRef: 'rf_1', amountKobo, claimedAt: at });
-  /** The transaction lookup, then the refund list. */
+    provider().lookupRefund({ reference: REF, refundRef: 'rf_1', amountKobo, claimedAt: at });
+  /** The transaction lookup, then one page of the refund list. */
   const listReply = (list: unknown = fixture('refund-list')) => reply(() => json(fixture('verify-success')), () => json(list));
+  const page = (data: unknown[], meta?: Record<string, unknown>) => ({ status: true, message: 'Refunds retrieved', data, ...(meta ? { meta } : {}) });
+  const entry = (id: number, patch: Record<string, unknown> = {}) => ({
+    id, transaction: 4099260516, amount: 99, status: 'processed', createdAt: '2026-12-02T10:00:05.000Z', ...patch,
+  });
 
-  it('resolves the transaction, lists by reference, and matches amount + created after the claim (minus 1 min)', async () => {
+  it('resolves the transaction, lists by reference 100 a page, and matches amount + created after the claim (minus 1 min)', async () => {
     listReply();
     expect(await look()).toEqual({ status: 'pending', providerRef: '3018284' });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      'GET https://api.paystack.co/transaction/verify/ss_0123456789abcdef01234567',
-      'GET https://api.paystack.co/refund?transaction=ss_0123456789abcdef01234567',
+      `GET https://api.paystack.co/transaction/verify/${REF}`,
+      `GET https://api.paystack.co/refund?transaction=${REF}&perPage=100&page=1`,
     ]);
     calls.forEach(expectAuthed);
   });
@@ -225,6 +241,8 @@ describe('lookupRefund', () => {
     ['processed', 'success'],
     ['pending', 'pending'],
     ['processing', 'pending'],
+    ['needs-attention', 'pending'],
+    ['some-new-status', 'pending'],
     ['failed', 'failed'],
   ])('a matching %s refund maps to %s', async (status, expected) => {
     const list = fixture('refund-list') as { data: Array<Record<string, unknown>> };
@@ -233,47 +251,73 @@ describe('lookupRefund', () => {
     expect((await look()).status).toBe(expected);
   });
 
-  it('a same-amount refund for another transaction never matches (even if the list ignores the filter)', async () => {
-    const other = (transaction: unknown) => ({
-      status: true,
-      message: 'Refunds retrieved',
-      data: [{ id: 1, amount: 50000, status: 'processed', createdAt: '2026-12-02T10:00:05.000Z', transaction }],
-    });
+  it('a same-amount refund for another transaction never matches; a list holding other transactions is pending, not not_found', async () => {
+    const other = (transaction: unknown) => page([{ id: 1, amount: 50000, status: 'processed', createdAt: '2026-12-02T10:00:05.000Z', transaction }]);
+    // The filter was demonstrably ignored, so our refund may be further back: wait rather than re-send.
     listReply(other(5550001));
-    expect(await look()).toEqual({ status: 'not_found' });
+    expect(await look()).toEqual({ status: 'pending' });
     listReply(other({ id: 5550001, reference: 'ss_someone_else' }));
-    expect(await look()).toEqual({ status: 'not_found' });
+    expect(await look()).toEqual({ status: 'pending' });
     listReply(other(undefined));
-    expect(await look()).toEqual({ status: 'not_found' });
+    expect(await look()).toEqual({ status: 'pending' });
     // Tied by the transaction object's reference, or by transaction_reference, it does match.
-    listReply(other({ reference: 'ss_0123456789abcdef01234567' }));
+    listReply(other({ reference: REF }));
     expect((await look()).status).toBe('success');
   });
 
-  it('with our stored providerRef, answers for exactly that refund, not a later same-amount one', async () => {
-    const list = {
-      status: true,
-      message: 'Refunds retrieved',
-      data: [
-        { id: 3018284, transaction: 4099260516, amount: 50000, status: 'failed', createdAt: '2026-12-02T10:00:05.000Z' },
-        { id: 3019000, transaction: 4099260516, amount: 50000, status: 'processing', createdAt: '2026-12-02T10:30:00.000Z' },
-        { id: 3019001, transaction: 4099260516, amount: 50000, status: 'processed', createdAt: '2026-12-02T10:40:00.000Z' },
-      ],
-    };
-    const byId = (providerRef?: string) =>
-      provider().lookupRefund({ reference: 'ss_0123456789abcdef01234567', refundRef: 'rf_1', amountKobo: 50000, claimedAt, providerRef });
-    listReply(list);
+  it('pages through (perPage=100) until the listing is complete, and finds a match on a later page', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => entry(i + 1));
+    reply(
+      () => json(fixture('verify-success')),
+      () => json(page(full, { total: 101, perPage: 100, page: 1, pageCount: 2 })),
+      () => json(page([entry(500, { amount: 50000, status: 'processing' })], { total: 101, perPage: 100, page: 2, pageCount: 2 })),
+    );
+    expect(await look()).toEqual({ status: 'pending', providerRef: '500' });
+    expect(calls.map((c) => c.url).slice(1)).toEqual([
+      `https://api.paystack.co/refund?transaction=${REF}&perPage=100&page=1`,
+      `https://api.paystack.co/refund?transaction=${REF}&perPage=100&page=2`,
+    ]);
+  });
+
+  it('without meta, a short page ends the listing; a complete listing of only our transaction with no match is not_found', async () => {
+    reply(
+      () => json(fixture('verify-success')),
+      () => json(page(Array.from({ length: 100 }, (_, i) => entry(i + 1)))),
+      () => json(page([entry(200)])),
+    );
+    expect(await look()).toEqual({ status: 'not_found' });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('stops after 5 pages; an incomplete listing with no match is pending, never not_found', async () => {
+    reply(() => json(fixture('verify-success')));
+    for (let i = 1; i <= 5; i++) {
+      reply(() => json(page(Array.from({ length: 100 }, (_, j) => entry(i * 1000 + j)), { total: 900, perPage: 100, page: i, pageCount: 9 })));
+    }
+    expect(await look()).toEqual({ status: 'pending' });
+    expect(calls).toHaveLength(6);
+  });
+
+  it('with our stored providerRef, asks GET /refund/:id for exactly that refund', async () => {
+    const byId = (providerRef: string) => provider().lookupRefund({ reference: REF, refundRef: 'rf_1', amountKobo: 50000, claimedAt, providerRef });
+    const one = (data: Record<string, unknown>) => () => json({ status: true, message: 'Refund retrieved', data });
+    reply(() => json(fixture('verify-success')), one(entry(3018284, { amount: 50000, status: 'failed' })));
     expect(await byId('3018284')).toEqual({ status: 'failed', providerRef: '3018284' });
-    listReply(list);
-    expect(await byId('3019000')).toEqual({ status: 'pending', providerRef: '3019000' });
-    listReply(list);
-    expect(await byId('9999999')).toEqual({ status: 'not_found' });
-    // Without a providerRef the amount/time match ranks the processed one first.
-    listReply(list);
-    expect(await byId()).toEqual({ status: 'success', providerRef: '3019001' });
-    // An entry with our id on another transaction does not count.
-    listReply({ ...list, data: [{ ...list.data[0], transaction: 5550001 }] });
-    expect(await byId('3018284')).toEqual({ status: 'not_found' });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET https://api.paystack.co/transaction/verify/${REF}`,
+      'GET https://api.paystack.co/refund/3018284',
+    ]);
+    calls.forEach(expectAuthed);
+    reply(() => json(fixture('verify-success')), one(entry(3019000, { amount: 50000, status: 'processed' })));
+    expect(await byId('3019000')).toEqual({ status: 'success', providerRef: '3019000' });
+    reply(() => json(fixture('verify-success')), one(entry(3019001, { amount: 50000, status: 'needs-attention' })));
+    expect(await byId('3019001')).toEqual({ status: 'pending', providerRef: '3019001' });
+    // We hold Paystack's own id, so "no such refund" or a refund on another transaction is not proof it never
+    // happened: wait (it escalates to staff after 2 days) rather than re-send.
+    reply(() => json(fixture('verify-success')), () => json({ status: false, message: 'Refund not found' }, 404));
+    expect(await byId('9999999')).toEqual({ status: 'pending', providerRef: '9999999' });
+    reply(() => json(fixture('verify-success')), one(entry(3018284, { transaction: 5550001 })));
+    expect(await byId('3018284')).toEqual({ status: 'pending', providerRef: '3018284' });
   });
 
   it('a refund created 59 s before the claim still matches; one 2 min before does not', async () => {
@@ -283,10 +327,10 @@ describe('lookupRefund', () => {
     expect((await look(50000, new Date('2026-12-02T10:02:06Z'))).status).toBe('not_found');
   });
 
-  it('no match (other amount, or an empty list) maps to not_found', async () => {
+  it('no match (other amount, or an empty list) on a complete, filtered listing maps to not_found', async () => {
     listReply();
     expect((await look(12345)).status).toBe('not_found');
-    listReply({ status: true, message: 'Refunds retrieved', data: [] });
+    listReply(page([]));
     expect((await look()).status).toBe('not_found');
   });
 
@@ -297,7 +341,7 @@ describe('lookupRefund', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('a 500 or timeout throws a plain error so the job counts the attempt (never re-sends on an unknown answer)', async () => {
+  it('a 500 or timeout throws a plain error (an outage: the job waits, never re-sends on an unknown answer)', async () => {
     reply(
       () => json({ status: false }, 500),
       () => json(fixture('verify-success')),

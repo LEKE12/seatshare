@@ -104,12 +104,11 @@ export async function raiseEmergency(
     text = `SeatShare alert: ${who} pressed the emergency button during a ride. If you can't reach them, call 112.`;
   }
 
-  const contactSmsAllowed = await claimSmsBatch(db, userId, now);
+  // A user with no contacts sends no SMS, so the press does not count toward their SMS limit.
+  const { data: contacts } = await db.from("emergency_contacts").select("phone").eq("user_id", userId);
+  const contactSmsAllowed = (contacts ?? []).length > 0 && (await claimSmsBatch(db, userId, now));
   let contactsAlerted = 0;
-  const { data: contacts } = contactSmsAllowed
-    ? await db.from("emergency_contacts").select("phone").eq("user_id", userId)
-    : { data: [] };
-  for (const c of contacts ?? []) {
+  for (const c of contactSmsAllowed ? (contacts ?? []) : []) {
     try {
       if ((await notifier.sms(c.phone, text)) !== false) contactsAlerted += 1;
     } catch (e) {

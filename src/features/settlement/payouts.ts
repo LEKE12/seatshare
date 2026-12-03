@@ -190,8 +190,8 @@ export async function reversePayout(
 
 /**
  * Re-drives one claimed stale payout. The provider is asked first whether the earlier transfer landed: success or failed
- * is settled without a new call; pending gives the claim's attempt back and leaves the payout for later; only
- * not_found re-sends, with the same transfer_ref.
+ * is settled without a new call; pending leaves the payout for later; only not_found re-sends, with the same
+ * transfer_ref, and a re-send that does not succeed uses an attempt. A lookup that throws uses none.
  */
 async function redriveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<PayoutOutcome> {
   const found = await deps.payments.lookupTransfer(p.transferRef);
@@ -200,19 +200,33 @@ async function redriveTransfer(deps: PayoutDeps, p: Claim, now: Date): Promise<P
       return settleTransfer(deps, p, true, undefined, now);
     case "failed":
       return settleTransfer(deps, p, false, found.reason, now);
-    case "pending": {
-      const { error } = await deps.db.rpc("release_payout_attempt", { p_payout: p.payoutId });
-      if (error) throw new Error(error.message);
+    case "pending":
       return { ok: false, message: STILL_PENDING };
+    case "not_found": {
+      let r: PayoutOutcome;
+      try {
+        r = await driveTransfer(deps, p, now);
+      } catch (e) {
+        await countFailedResend(deps, p, now);
+        throw e;
+      }
+      // Still unknown after the re-send: that try counts. (A provider failure settles the payout as failed instead.)
+      if (!r.ok && r.message === STILL_PENDING) await countFailedResend(deps, p, now);
+      return r;
     }
-    case "not_found":
-      return driveTransfer(deps, p, now);
   }
 }
 
+async function countFailedResend(deps: PayoutDeps, p: Claim, now: Date): Promise<void> {
+  const { data: status, error } = await deps.db.rpc("fail_payout_attempt", { p_payout: p.payoutId, p_now: now.toISOString() });
+  if (error) throw new Error(error.message);
+  if (status === "failed_final") console.error("payout gave up after its last attempt; staff must resolve", p.transferRef);
+}
+
 /**
- * Re-drives pending payouts idle for staleMinutes, with the original transfer_ref. Returns payouts that completed.
- * A payout that fails its 5th re-drive becomes failed_final (money stays in transit) for staff to resolve.
+ * Re-drives pending payouts idle for staleMinutes × 2^attempts, with the original transfer_ref. Returns payouts that
+ * completed. A payout whose 5th re-send fails becomes failed_final (money stays in transit) for staff to resolve; a
+ * lookup that throws (provider unreachable) uses no attempt.
  */
 export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMinutes: number): Promise<number> {
   const { data, error } = await deps.db.rpc("claim_stale_payouts", {
@@ -222,27 +236,19 @@ export async function redrivePendingPayouts(deps: PayoutDeps, now: Date, staleMi
   if (error) throw new Error(error.message);
   let n = 0;
   for (const row of (data ?? []) as Array<{ payout_id: string; driver_id: string; amount_kobo: number; transfer_ref: string; bank_code: string | null; bank_account_number: string | null; bank_account_name: string | null }>) {
+    const claim = { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref };
     try {
-      if (!row.bank_code || !row.bank_account_number || !row.bank_account_name) throw new Error("stored bank details missing");
+      if (!row.bank_code || !row.bank_account_number || !row.bank_account_name) {
+        // Nothing can ever be sent: count it so the row reaches staff instead of being asked about forever.
+        await countFailedResend(deps, { ...claim, bank: { bank_code: "", bank_account_number: "", bank_account_name: "" } }, now);
+        throw new Error("stored bank details missing");
+      }
       const bank: Bank = { bank_code: row.bank_code, bank_account_number: row.bank_account_number, bank_account_name: row.bank_account_name };
-      const r = await redriveTransfer(
-        deps,
-        { payoutId: row.payout_id, driverId: row.driver_id, amount: Number(row.amount_kobo), transferRef: row.transfer_ref, bank },
-        now,
-      );
+      const r = await redriveTransfer(deps, { ...claim, bank }, now);
       if (r.ok) n++;
     } catch (e) {
+      if (e instanceof Error && /NOT_PENDING/.test(e.message)) continue;
       console.error("payout re-drive failed for", row.transfer_ref, e);
-      try {
-        const { data: status, error: fe } = await deps.db.rpc("fail_payout_attempt", {
-          p_payout: row.payout_id,
-          p_now: now.toISOString(),
-        });
-        if (fe) throw new Error(fe.message);
-        if (status === "failed_final") console.error("payout gave up after its last attempt; staff must resolve", row.transfer_ref);
-      } catch (e2) {
-        console.error("payout attempt cap check failed for", row.transfer_ref, e2);
-      }
     }
   }
   return n;

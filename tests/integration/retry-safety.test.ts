@@ -9,6 +9,7 @@ import { runJobs } from "@/features/jobs/run";
 import { refundsJob } from "@/features/jobs/refunds";
 import { payoutsJob } from "@/features/jobs/payouts";
 import { listNeedsAttention } from "@/features/settlement/needs-attention";
+import { retryGivenUp } from "@/features/settlement/retry-given-up";
 import { raiseEmergency } from "@/features/safety/emergency";
 import { deleteUserAndData } from "../../scripts/delete-user-core";
 
@@ -295,28 +296,51 @@ describe("retry cap", () => {
   const down = async (): Promise<never> => {
     throw new Error("provider unreachable");
   };
+  /** Minutes after the claim at which a re-sent-and-failed row is re-claimed: 10 min × 2^attempts after the last try. */
+  const BACKOFF = [11, 31, 71, 151, 311]; // claims at +11 (0 tries), +31 (1: 20 m), +71 (2: 40 m), +151 (3: 80 m), +311 (4: 160 m)
 
-  it("the 5th failed refund re-drive marks it failed_final; staff see it under Needs attention", async () => {
+  it("an outage (lookup throws or times out) consumes no attempts: the row stays pending and is asked again", async () => {
+    const p = await makeUser();
+    const t0 = at(NOW, 100);
+    const r = await stuckRefund(p, 60000, t0);
+    const s = spy({ lookupRefund: down, refund: down });
+    for (let k = 1; k <= 8; k++) await runJobs(s.deps, at(t0, 11 * k), [refundsJob]);
+    expect(s.calls.lookupRefund.filter((l) => l.refundRef === r.refundRef)).toHaveLength(8);
+    expect(s.calls.refund).not.toContain(r.refundRef);
+    expect(await refundRow(r.refundRef)).toMatchObject({ status: "pending", attempts: 0 });
+
+    const d = await makeUser({ driver: true });
+    const po = await stuckPayout(d, 120000, t0);
+    const sp = spy({ lookupTransfer: down, transfer: down });
+    for (let k = 1; k <= 8; k++) await runJobs(sp.deps, at(t0, 11 * k), [payoutsJob]);
+    expect(sp.calls.lookupTransfer.filter((x) => x === po.transferRef)).toHaveLength(8);
+    expect(sp.calls.transfer).not.toContain(po.transferRef);
+    expect(await payoutRow(po.payoutId)).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await inTransit(d)).toBe(120000);
+  });
+
+  it("each failed re-send costs one attempt, with backoff (10 min × 2^attempts); the 5th makes it failed_final for staff", async () => {
     const p = await makeUser({ first: "Chioma", last: "Eze" });
     const t0 = at(NOW, 200);
     const r = await stuckRefund(p, 70000, t0);
-    const s = spy({ refund: down });
-    for (let k = 1; k <= 4; k++) {
-      await runJobs(s.deps, at(t0, 11 * k), [refundsJob]);
-      expect(await refundRow(r.refundRef)).toMatchObject({ status: "pending", attempts: k });
+    const s = spy({ refund: down }); // lookup says not_found (fake), so each claim re-sends, and the re-send fails
+    const sends = () => s.calls.refund.filter((x) => x === r.refundRef).length;
+    for (let k = 0; k < 4; k++) {
+      // a minute before its backoff ends the row is left alone
+      await runJobs(s.deps, at(t0, BACKOFF[k] - 2), [refundsJob]);
+      expect(sends()).toBe(k);
+      await runJobs(s.deps, at(t0, BACKOFF[k]), [refundsJob]);
+      expect(sends()).toBe(k + 1);
+      expect(await refundRow(r.refundRef)).toMatchObject({ status: "pending", attempts: k + 1 });
     }
-    await runJobs(s.deps, at(t0, 55), [refundsJob]);
+    await runJobs(s.deps, at(t0, BACKOFF[4]), [refundsJob]);
     expect(await refundRow(r.refundRef)).toMatchObject({ status: "failed_final", attempts: 5 });
-    // no longer re-driven, and no fresh refund is started for the payment
-    const before = s.calls.lookupRefund.length;
-    await runJobs(s.deps, at(t0, 200), [refundsJob]);
+    // no longer re-driven
+    await runJobs(s.deps, at(t0, 2000), [refundsJob]);
     expect(s.calls.lookupRefund.filter((l) => l.refundRef === r.refundRef)).toHaveLength(5);
-    expect(s.calls.lookupRefund.length - before).toBe(0);
-    const { data: rows } = await db.from("refunds").select("status").eq("payment_id", r.paymentId);
-    expect(rows).toEqual([{ status: "failed_final" }]);
     expect(await owed(r.paymentId)).toBe(70000);
 
-    const items = await listNeedsAttention(db);
+    const items = await listNeedsAttention(db, 100, at(t0, 2000));
     expect(items).toContainEqual(
       expect.objectContaining({
         kind: "refund",
@@ -326,6 +350,15 @@ describe("retry cap", () => {
         paymentReference: r.reference,
       }),
     );
+  });
+
+  it("a re-send whose outcome is unknown (pending) also costs an attempt", async () => {
+    const p = await makeUser();
+    const t0 = at(NOW, 250);
+    const r = await stuckRefund(p, 15000, t0);
+    const s = spy({ refund: async () => ({ status: "pending" }) });
+    await runJobs(s.deps, at(t0, 11), [refundsJob]);
+    expect(await refundRow(r.refundRef)).toMatchObject({ status: "pending", attempts: 1 });
   });
 
   it("5 provider-failed refunds (hourly retries) end in failed_final, not an endless loop", async () => {
@@ -352,27 +385,113 @@ describe("retry cap", () => {
     await db.from("fake_presets").delete().eq("kind", "refund").eq("key", pay.reference);
   });
 
-  it("the 5th failed payout re-drive marks it failed_final; the money stays in transit for staff", async () => {
+  it("a failed_final refund does not block the payment's later refunds; only the newly owed amount is claimed", async () => {
+    const p = await makeUser();
+    const t0 = at(NOW, 700);
+    const r = await stuckRefund(p, 70000, t0);
+    await db.from("refunds").update({ status: "failed_final", attempts: 5 }).eq("refund_ref", r.refundRef).throwOnError();
+    // Later, another 20,000 kobo becomes owed on the same payment.
+    const txn = randomUUID();
+    await db.from("ledger_entries").insert([
+      { txn_id: txn, account: "paystack_cash", payment_id: r.paymentId, debit_kobo: 20000, credit_kobo: 0 },
+      { txn_id: txn, account: "refund_payable", payment_id: r.paymentId, credit_kobo: 20000, debit_kobo: 0 },
+    ]).throwOnError();
+    const s = spy();
+    await runJobs(s.deps, at(t0, 30), [refundsJob]);
+    const { data: rows } = await db.from("refunds").select("status, amount_kobo").eq("payment_id", r.paymentId).order("created_at");
+    expect(rows).toEqual([
+      { status: "failed_final", amount_kobo: 70000 },
+      { status: "succeeded", amount_kobo: 20000 },
+    ]);
+    expect(await owed(r.paymentId)).toBe(70000); // the given-up one stays owed for staff
+    // and nothing more is due until staff act
+    const { data: due } = await db.rpc("due_refunds", { p_now: at(t0, 200).toISOString() });
+    expect(due as string[]).not.toContain(r.paymentId);
+  });
+
+  it("re-sending payouts: each failed re-send costs one attempt; the 5th makes it failed_final, money stays in transit", async () => {
     const d = await makeUser({ driver: true, first: "Tunde", last: "Bello" });
     const t0 = at(NOW, 900);
     const p = await stuckPayout(d, 180000, t0);
     const s = spy({ transfer: down });
-    for (let k = 1; k <= 4; k++) {
-      await runJobs(s.deps, at(t0, 11 * k), [payoutsJob]);
-      expect(await payoutRow(p.payoutId)).toMatchObject({ status: "pending", attempts: k });
+    for (let k = 0; k < 4; k++) {
+      await runJobs(s.deps, at(t0, BACKOFF[k]), [payoutsJob]);
+      expect(await payoutRow(p.payoutId)).toMatchObject({ status: "pending", attempts: k + 1 });
     }
-    await runJobs(s.deps, at(t0, 55), [payoutsJob]);
+    await runJobs(s.deps, at(t0, BACKOFF[4]), [payoutsJob]);
     expect(await payoutRow(p.payoutId)).toMatchObject({ status: "failed_final", attempts: 5 });
-    await runJobs(s.deps, at(t0, 200), [payoutsJob]);
+    await runJobs(s.deps, at(t0, 2000), [payoutsJob]);
     expect(s.calls.lookupTransfer.filter((x) => x === p.transferRef)).toHaveLength(5);
     expect(await inTransit(d)).toBe(180000);
-    const { data: all } = await db.from("payouts").select("id").eq("driver_id", d);
-    expect(all).toHaveLength(1);
 
-    const items = await listNeedsAttention(db);
+    const items = await listNeedsAttention(db, 100, at(t0, 2000));
     expect(items).toContainEqual(
       expect.objectContaining({ kind: "payout", name: "Tunde B.", amountKobo: 180000, reference: p.transferRef }),
     );
+  });
+});
+
+describe("staff retry of a given-up refund or payout", () => {
+  it("resets a failed_final refund to pending with 0 attempts; the next run asks the provider, then re-sends once", async () => {
+    const p = await makeUser();
+    const t0 = at(NOW, 1200);
+    const r = await stuckRefund(p, 33000, t0);
+    await db.from("refunds").update({ status: "failed_final", attempts: 5, attempted_at: at(t0, 300).toISOString() })
+      .eq("refund_ref", r.refundRef).throwOnError();
+    const { data: row } = await db.from("refunds").select("id").eq("refund_ref", r.refundRef).single();
+    expect(await retryGivenUp(db, "refund", row!.id)).toBe(true);
+    expect(await refundRow(r.refundRef)).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await retryGivenUp(db, "refund", row!.id)).toBe(false); // only a failed_final row
+    const s = spy();
+    await runJobs(s.deps, at(t0, 400), [refundsJob]);
+    expect(s.calls.lookupRefund.map((l) => l.refundRef)).toContain(r.refundRef);
+    expect(s.calls.refund.filter((x) => x === r.refundRef)).toHaveLength(1);
+    expect(await refundRow(r.refundRef)).toMatchObject({ status: "succeeded" });
+    expect(await owed(r.paymentId)).toBe(0);
+  });
+
+  it("resets a failed_final payout to pending with 0 attempts; the next run settles it", async () => {
+    const d = await makeUser({ driver: true });
+    const t0 = at(NOW, 1300);
+    const p = await stuckPayout(d, 90000, t0);
+    await db.from("payouts").update({ status: "failed_final", attempts: 5, completed_at: at(t0, 300).toISOString() })
+      .eq("id", p.payoutId).throwOnError();
+    expect(await retryGivenUp(db, "payout", p.payoutId)).toBe(true);
+    expect(await payoutRow(p.payoutId)).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await retryGivenUp(db, "payout", p.payoutId)).toBe(false);
+    const s = spy({ lookupTransfer: async () => ({ status: "success", providerRef: "prov_tr" }) });
+    await runJobs(s.deps, at(t0, 400), [payoutsJob]);
+    expect(s.calls.transfer).not.toContain(p.transferRef);
+    expect(await payoutRow(p.payoutId)).toMatchObject({ status: "paid" });
+    expect(await inTransit(d)).toBe(0);
+  });
+
+  it("refuses while another refund or payout for the same payment or driver is pending", async () => {
+    const p = await makeUser();
+    const t0 = at(NOW, 1400);
+    const r = await stuckRefund(p, 10000, t0);
+    await db.from("refunds").update({ status: "failed_final", attempts: 5 }).eq("refund_ref", r.refundRef).throwOnError();
+    await db.from("refunds").insert({ payment_id: r.paymentId, amount_kobo: 1, refund_ref: `rf_${randomUUID()}`, status: "pending", created_at: t0.toISOString() }).throwOnError();
+    const { data: row } = await db.from("refunds").select("id").eq("refund_ref", r.refundRef).single();
+    expect(await retryGivenUp(db, "refund", row!.id)).toBe(false);
+    expect(await refundRow(r.refundRef)).toMatchObject({ status: "failed_final" });
+  });
+});
+
+describe("waiting on the provider for 2+ days", () => {
+  it("a refund or payout pending 49 h after its first claim is listed; one pending 47 h is not", async () => {
+    const p = await makeUser({ first: "Kemi", last: "Ade" });
+    const t0 = at(NOW, 3000);
+    const oldR = await stuckRefund(p, 11000, t0);
+    const newR = await stuckRefund(p, 12000, at(t0, 120));
+    const d = await makeUser({ driver: true, first: "Femi", last: "Ojo" });
+    const oldP = await stuckPayout(d, 130000, t0);
+    const look = at(t0, 49 * 60);
+    const items = await listNeedsAttention(db, 100, look);
+    expect(items).toContainEqual(expect.objectContaining({ kind: "refund", waiting: true, reference: oldR.refundRef, name: "Kemi A.", amountKobo: 11000 }));
+    expect(items).toContainEqual(expect.objectContaining({ kind: "payout", waiting: true, reference: oldP.transferRef, name: "Femi O.", amountKobo: 130000 }));
+    expect(items.map((i) => i.reference)).not.toContain(newR.refundRef); // 47 h
+    expect((await listNeedsAttention(db, 100, at(t0, 47 * 60))).map((i) => i.reference)).not.toContain(oldR.refundRef);
   });
 });
 
@@ -413,5 +532,17 @@ describe("emergency SMS limit", () => {
     // 61 minutes after the first press the window has room again
     expect(await raiseEmergency(deps(at(t0, 61)), u, {})).toEqual({ ok: true, contactsAlerted: 1 });
     expect(await smsTo()).toBe(4);
+  });
+
+  it("presses by a user with no emergency contacts do not count toward the limit", async () => {
+    const u = await makeUser();
+    const t0 = at(NOW, 1500);
+    const deps = (now: Date) => ({ db, notifier: new FakeNotifier(db), now: () => now });
+    for (const m of [0, 5, 10, 15]) expect(await raiseEmergency(deps(at(t0, m)), u, {})).toEqual({ ok: true, contactsAlerted: 0 });
+    const { data: log } = await db.from("emergency_sms_log").select("id").eq("user_id", u);
+    expect(log).toEqual([]);
+    const contact = `2348${String(randomInt(0, 1_000_000_000)).padStart(9, "0")}`;
+    await db.from("emergency_contacts").insert({ user_id: u, name: "Dad", phone: contact }).throwOnError();
+    expect(await raiseEmergency(deps(at(t0, 20)), u, {})).toEqual({ ok: true, contactsAlerted: 1 });
   });
 });

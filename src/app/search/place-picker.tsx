@@ -8,9 +8,12 @@ export function PlacePicker({ label, name, initial }: { label: string; name: str
   const [chosen, setChosen] = useState<PlaceOption | null>(initial);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceOption[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function search() {
-    setResults(query.trim() ? await searchPlacesPublicAction(query) : []);
+    const r = query.trim() ? await searchPlacesPublicAction(query) : { places: [], message: undefined };
+    setResults(r.places);
+    setNotice(r.message ?? null);
   }
   return (
     <div>
@@ -30,6 +33,7 @@ export function PlacePicker({ label, name, initial }: { label: string; name: str
               placeholder="Search a place" className={fieldClass} />
             <Button variant="outline" onClick={() => void search()}>Search</Button>
           </div>
+          {notice && <p role="status" className="mt-1 text-sm text-muted">{notice}</p>}
           <ul className="mt-1">
             {results.map((p) => (
               <li key={p.id}>

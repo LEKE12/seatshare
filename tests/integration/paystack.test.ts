@@ -10,7 +10,7 @@ import { confirmPayment } from '@/features/booking/confirm-payment';
 import { PaystackPaymentProvider, dbRecipientCache } from '@/features/booking/payments/paystack-provider';
 import { handlePaymentWebhook } from '@/features/booking/payments/webhook';
 import { signWebhook } from '@/features/booking/payments/signature';
-import { refundPayment } from '@/features/jobs/refunds';
+import { refundPayment, refundsJob } from '@/features/jobs/refunds';
 import { payoutDriver, retryPayout } from '@/features/settlement/payouts';
 import { listNeedsAttention } from '@/features/settlement/needs-attention';
 import { FakeNotifier } from '@/features/notify/fake-notifier';
@@ -104,7 +104,11 @@ async function heldBooking(): Promise<{ reference: string; amount: number }> {
   const input = { instanceId: inst!.id, pickupPosition: 0, dropoffPosition: 2, period: 'day' as const };
   const q = await quoteBooking({ db, now: () => NOW }, p, input);
   if (!q.ok) throw new Error(q.message);
-  on('POST', '/transaction/initialize', () => ok({ authorization_url: 'https://checkout.paystack.com/x', access_code: 'x' }));
+  on('POST', '/transaction/initialize', (_u, init) => {
+    // Paystack appends trxref and reference itself; ours would repeat the key and the return page would get an array.
+    expect(JSON.parse(String(init.body)).callback_url).toBe('http://localhost:3000/bookings/return');
+    return ok({ authorization_url: 'https://checkout.paystack.com/x', access_code: 'x' });
+  });
   const b = await startBooking(deps, p, { ...input, expectedTotalKobo: q.quote.totalKobo });
   if (!b.ok) throw new Error(b.message);
   expect(b.authorizationUrl).toBe('https://checkout.paystack.com/x');
@@ -119,7 +123,14 @@ function onRefunds(reference: string, entries: () => Array<Record<string, unknow
   on('GET', `/transaction/verify/${reference}`, () => ok({ id: TX_ID, status: 'success', reference, amount: 50000 }));
   on('GET', '/refund', (url) => {
     expect(url.searchParams.get('transaction')).toBe(reference);
+    expect(url.searchParams.get('perPage')).toBe('100');
     return ok(entries().map((e) => ({ transaction: TX_ID, ...e })));
+  });
+  // With a stored Paystack refund id, lookupRefund reads that refund directly.
+  on('GET', /^\/refund\/[^/]+$/, (url) => {
+    const id = url.pathname.split('/').pop();
+    const hit = entries().find((e) => String(e.id) === id);
+    return hit ? ok({ transaction: TX_ID, ...hit }) : json({ status: false, message: 'Refund not found' }, 404);
   });
 }
 const paidOnPaystack = (reference: string, amount: number) =>
@@ -440,6 +451,34 @@ describe('unknown provider outcomes keep the claim pending', () => {
     expect(await refundPayment(deps, r.paymentId, NOW)).toBe(0);
     const { data } = await db.from('refunds').select('status').eq('payment_id', r.paymentId);
     expect(data).toEqual([{ status: 'pending' }]);
+  });
+
+  it('a refund Paystack holds (needs-attention) stays pending with its Paystack id; the re-drive reads GET /refund/:id', async () => {
+    const r = await claimedRefund(50000, NOW);
+    await db.from('refunds').delete().eq('refund_ref', r.refundRef);
+    let sent = 0;
+    on('POST', '/refund', (_u, init) => {
+      if (JSON.parse(String(init.body)).transaction === r.reference) sent++;
+      return ok({ id: 3020001, status: 'needs-attention', amount: 50000 });
+    });
+    expect(await refundPayment(deps, r.paymentId, NOW)).toBe(0);
+    expect(sent).toBe(1);
+    const { data: rows } = await db.from('refunds').select('refund_ref, status, provider_ref, attempts').eq('payment_id', r.paymentId);
+    expect(rows).toEqual([expect.objectContaining({ status: 'pending', provider_ref: '3020001', attempts: 0 })]);
+
+    let status = 'needs-attention';
+    onRefunds(r.reference, () => [{ id: 3020001, amount: 50000, status, createdAt: NOW.toISOString() }]);
+    hits = [];
+    await refundsJob.run(deps, new Date(NOW.getTime() + 11 * 60_000));
+    expect(hits).toContain('GET /refund/3020001');
+    expect(hits).not.toContain('GET /refund'); // no list search
+    expect(sent).toBe(1); // never re-sent
+    expect(await refundRow(rows![0].refund_ref)).toEqual({ status: 'pending', provider_ref: '3020001' });
+
+    status = 'processed';
+    await refundsJob.run(deps, new Date(NOW.getTime() + 22 * 60_000));
+    expect(await refundRow(rows![0].refund_ref)).toEqual({ status: 'succeeded', provider_ref: '3020001' });
+    expect(await owed(r.paymentId)).toBe(0);
   });
 
   it('a Paystack timeout on transfer leaves the payout pending with its money in transit', async () => {

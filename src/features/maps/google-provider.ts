@@ -1,5 +1,5 @@
 import 'server-only';
-import { MapsError, type Leg, type MapsProvider, type Place } from './provider';
+import { MapsError, type Leg, type MapsProvider, type Place, type PlaceSuggestion } from './provider';
 
 const PLACES = 'https://places.googleapis.com/v1';
 const ROUTES = 'https://routes.googleapis.com/directions/v2:computeRoutes';
@@ -40,8 +40,9 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 export class GoogleMapsProvider implements MapsProvider {
   readonly name = 'google';
-  private readonly searches: TtlCache<Place[]>;
-  private readonly places: TtlCache<Place>;
+  private readonly searches: TtlCache<PlaceSuggestion[]>;
+  /** null caches an unknown id (404), so a bad id in a URL costs one lookup per TTL. */
+  private readonly places: TtlCache<Place | null>;
 
   constructor(private readonly serverKey: string, opts: { now?: () => number } = {}) {
     const now = opts.now ?? Date.now;
@@ -85,48 +86,57 @@ export class GoogleMapsProvider implements MapsProvider {
     }
   }
 
-  /** Autocomplete, then details for each suggestion. A failure gives [] (callers treat that as "no matches"). */
-  async searchPlaces(query: string): Promise<Place[]> {
+  /**
+   * Autocomplete only: id and name come from the reply, so a search is one billed request. Coordinates are fetched
+   * by getPlace when a place is actually used. A failure gives [] (callers treat that as "no matches").
+   */
+  async searchPlaces(query: string): Promise<PlaceSuggestion[]> {
     const input = query.trim();
     if (input.length < MIN_QUERY) return [];
     const key = input.toLowerCase();
     const hit = this.searches.get(key);
     if (hit) return [...hit];
-    let ids: string[];
+    let found: PlaceSuggestion[];
     try {
       const { body } = await this.call('POST places:autocomplete', `${PLACES}/places:autocomplete`, {
         method: 'POST',
         body: { input, includedRegionCodes: ['ng'], locationBias: { circle: { center: LAGOS, radius: 50000 } } },
       });
       const suggestions = rec(body)?.suggestions;
-      if (suggestions === undefined) ids = [];
+      if (suggestions === undefined) found = [];
       else if (!Array.isArray(suggestions)) throw new MapsError('autocomplete: malformed body');
       else {
-        ids = suggestions
-          .map((s) => rec(rec(s)?.placePrediction)?.placeId)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        found = suggestions
+          .map((s): PlaceSuggestion | null => {
+            const p = rec(rec(s)?.placePrediction);
+            const id = p?.placeId;
+            const name = rec(rec(rec(p?.structuredFormat)?.mainText))?.text ?? rec(p?.text)?.text;
+            return typeof id === 'string' && id.length > 0 && typeof name === 'string' && name.length > 0 ? { id, name } : null;
+          })
+          .filter((p): p is PlaceSuggestion => p !== null)
           .slice(0, MAX_RESULTS);
       }
     } catch (e) {
       if (e instanceof MapsError) return [];
       throw e;
     }
-    const found = (await Promise.all(ids.map((id) => this.getPlace(id)))).filter((p): p is Place => p !== null);
-    // An empty result may come from a details outage, so only a non-empty one (or a genuine zero) is cached.
-    if (found.length > 0 || ids.length === 0) this.searches.set(key, [...found]);
+    this.searches.set(key, [...found]);
     return found;
   }
 
-  /** Null for an unknown id, and also when Google fails (logged); a failure is never cached. */
+  /** Null for an unknown id (cached), and also when Google fails (logged; a failure is never cached). */
   async getPlace(id: string): Promise<Place | null> {
     const hit = this.places.get(id);
-    if (hit) return hit;
+    if (hit !== undefined) return hit;
     try {
       const { http, body } = await this.call('GET places/{id}', `${PLACES}/places/${encodeURIComponent(id)}`, {
         method: 'GET',
         fieldMask: 'id,displayName,location',
       }, [404]);
-      if (http === 404) return null;
+      if (http === 404) {
+        this.places.set(id, null);
+        return null;
+      }
       const r = rec(body);
       const loc = rec(r?.location);
       const name = rec(r?.displayName)?.text;

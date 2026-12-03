@@ -2830,6 +2830,7 @@ export type Database = {
         Returns: undefined;
       };
       refund_balance: { Args: { p_payment: string }; Returns: number };
+      refund_claimable: { Args: { p_payment: string }; Returns: number };
       refunds_owed: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2878,6 +2879,8 @@ export type Database = {
         };
         Returns: undefined;
       };
+      retry_failed_final_payout: { Args: { p_payout: string }; Returns: boolean };
+      retry_failed_final_refund: { Args: { p_refund: string }; Returns: boolean };
       reverse_payout: {
         Args: { p_now: string; p_payout: string; p_reason: string };
         Returns: string;

@@ -143,7 +143,7 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
   }
   const { data: claims, error: ce } = await db
     .from('refunds')
-    .select('refund_ref, amount_kobo, created_at')
+    .select('refund_ref, amount_kobo, created_at, provider_ref')
     .eq('payment_id', pay.id)
     .eq('status', 'pending');
   if (ce) throw new Error(ce.message);
@@ -159,6 +159,7 @@ async function onRefund(deps: Deps, event: string, data: Record<string, unknown>
     refundRef: c.refund_ref as string,
     amountKobo: amount,
     claimedAt: new Date(c.created_at as string),
+    ...(c.provider_ref ? { providerRef: c.provider_ref as string } : {}),
   });
   if (found.status !== 'success' && found.status !== 'failed') return;
   try {

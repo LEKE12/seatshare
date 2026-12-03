@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { LookupStatus, PaymentProvider } from './provider';
+import { env } from '@/lib/env';
+import type { PaymentProvider } from './provider';
 import { asRecord, kobo, notFound, paystackRequest, rejected, succeeded } from './paystack-http';
 
 /** Paystack transfer recipient codes, cached per bank account so a recipient is created once. */
@@ -48,11 +49,35 @@ export function authEmailLookup(db: SupabaseClient): (userId: string) => Promise
   };
 }
 
-/** Paystack requires an email; users without one get a stable per-user placeholder. */
-export const placeholderEmail = (passengerId: string) => `p${passengerId.slice(0, 12)}@pay.seatshare.ng`;
+/**
+ * Paystack requires an email; users without one get a stable per-user placeholder on our own domain (the APP_URL host),
+ * so receipts Paystack sends to it can only reach a domain the owner controls. Local or bare hosts use the reserved
+ * .invalid TLD, which no one can register.
+ */
+export function placeholderEmail(passengerId: string, appUrl: string = env.APP_URL): string {
+  let host = '';
+  try {
+    host = new URL(appUrl).hostname.toLowerCase();
+  } catch {
+    host = '';
+  }
+  const local = !host.includes('.') || host === 'localhost' || host.endsWith('.localhost')
+    || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[');
+  return `p${passengerId.slice(0, 12)}@pay.${local ? 'seatshare.invalid' : host}`;
+}
 
 /** Paystack refunds created this long before our claim still count as that claim's (clock skew, slow insert). */
 const LOOKUP_SLACK_MS = 60_000;
+const REFUND_LIST_PAGE_SIZE = 100;
+const REFUND_LIST_MAX_PAGES = 5;
+/**
+ * A Paystack refund status as a lookup answer. Only `processed` and `failed` are final; everything else, including
+ * `needs-attention` (Paystack waits on the merchant, e.g. for a non-card refund) and statuses we do not know, is pending.
+ * A pending refund is never re-sent, and after 2 days it shows in /admin/money "Needs attention".
+ */
+function refundStatus(s: unknown): 'success' | 'pending' | 'failed' {
+  return s === 'processed' ? 'success' : s === 'failed' ? 'failed' : 'pending';
+}
 const TRANSFER_ACCEPTED = new Set(['success', 'pending', 'otp', 'queued', 'received', 'processing']);
 const TRANSFER_FAILED = new Set(['failed', 'reversed', 'abandoned', 'rejected', 'blocked']);
 
@@ -67,8 +92,9 @@ class PaystackUnavailableError extends Error {
  * Real payments through Paystack (https://api.paystack.co). Amounts are kobo, as Paystack expects for NGN.
  * Every failure maps to the interface's failure value. Unknown outcomes on money-moving calls (timeout, 5xx, malformed
  * body) map to 'pending' so the claim stays put and the re-drive asks first. initializeCharge has no failure value, so
- * it throws a plain error (start-booking releases the hold); the lookup* calls throw a plain error so the job counts
- * the attempt toward its cap, because 'pending' would give the attempt back and 'not_found' would re-send.
+ * it throws a plain error (start-booking releases the hold); the lookup* calls throw a plain error when Paystack gives
+ * no usable answer: the job then waits and asks again later (an outage uses no retry attempt), because 'not_found'
+ * would re-send.
  */
 export class PaystackPaymentProvider implements PaymentProvider {
   readonly name = 'paystack';
@@ -151,15 +177,12 @@ export class PaystackPaymentProvider implements PaymentProvider {
     claimedAt: Date;
     providerRef?: string;
   }): ReturnType<PaymentProvider['lookupRefund']> {
-    // Each listed refund must be tied to this transaction by its own fields, so a refund for another transaction can
-    // never match even if Paystack ignored the list filter. The list gives the transaction's id, so look it up first.
+    // Each refund must be tied to this transaction by its own fields, so a refund for another transaction can never
+    // match even if Paystack ignored the list filter. Refunds carry the transaction's id, so look it up first.
     const v = await this.call('GET', `/transaction/verify/${encodeURIComponent(input.reference)}`, 'GET /transaction/verify');
-    if (notFound(v)) return { status: 'not_found' };
+    if (notFound(v)) return input.providerRef ? { status: 'pending', providerRef: input.providerRef } : { status: 'not_found' };
     const txId = succeeded(v) ? asRecord(v.body.data)?.id : undefined;
     if (typeof txId !== 'number' && typeof txId !== 'string') throw new PaystackUnavailableError('GET /transaction/verify');
-    const r = await this.call('GET', `/refund?transaction=${encodeURIComponent(input.reference)}`, 'GET /refund');
-    const list = succeeded(r) && Array.isArray(r.body.data) ? r.body.data : null;
-    if (!list) throw new PaystackUnavailableError('GET /refund');
     const ours = (x: Record<string, unknown>): boolean => {
       if (x.transaction_reference === input.reference) return true;
       const tx = x.transaction;
@@ -167,10 +190,42 @@ export class PaystackPaymentProvider implements PaymentProvider {
       const t = asRecord(tx);
       return !!t && (t.reference === input.reference || (t.id !== undefined && t.id !== null && String(t.id) === String(txId)));
     };
+    const idOf = (x: Record<string, unknown>) => (x.id === undefined || x.id === null ? undefined : String(x.id));
+
+    // With our stored Paystack refund id, answer for exactly that refund. We hold Paystack's own id, so a refund that
+    // cannot be read, or that does not tie to this transaction, is never proof it did not happen: wait, not re-send.
+    if (input.providerRef) {
+      const r = await this.call('GET', `/refund/${encodeURIComponent(input.providerRef)}`, 'GET /refund/:id');
+      const own = succeeded(r) ? asRecord(r.body.data) : null;
+      if (!own) {
+        if (notFound(r)) return { status: 'pending', providerRef: input.providerRef };
+        throw new PaystackUnavailableError('GET /refund/:id');
+      }
+      if (!ours(own) || idOf(own) !== input.providerRef) return { status: 'pending', providerRef: input.providerRef };
+      return { status: refundStatus(own.status), providerRef: input.providerRef };
+    }
+
+    // Otherwise list the transaction's refunds, 100 a page, at most 5 pages.
+    const listed: Array<Record<string, unknown>> = [];
+    let complete = false;
+    for (let page = 1; page <= REFUND_LIST_MAX_PAGES; page++) {
+      const q = `transaction=${encodeURIComponent(input.reference)}&perPage=${REFUND_LIST_PAGE_SIZE}&page=${page}`;
+      const r = await this.call('GET', `/refund?${q}`, 'GET /refund');
+      const list = succeeded(r) && Array.isArray(r.body.data) ? r.body.data : null;
+      if (!list) throw new PaystackUnavailableError('GET /refund');
+      for (const x of list) {
+        const rec = asRecord(x);
+        if (rec) listed.push(rec);
+      }
+      const pageCount = asRecord((r.body as Record<string, unknown>).meta)?.pageCount;
+      const last = typeof pageCount === 'number' && Number.isFinite(pageCount) ? page >= pageCount : list.length < REFUND_LIST_PAGE_SIZE;
+      if (last) {
+        complete = true;
+        break;
+      }
+    }
     const since = input.claimedAt.getTime() - LOOKUP_SLACK_MS;
-    const matches = list
-      .map(asRecord)
-      .filter((x): x is Record<string, unknown> => x !== null)
+    const matches = listed
       .filter(ours)
       .filter((x) => kobo(x.amount) === input.amountKobo)
       .filter((x) => {
@@ -178,28 +233,15 @@ export class PaystackPaymentProvider implements PaymentProvider {
         return Number.isFinite(at) && at >= since;
       });
     // Most decisive first: any processed match means the money went back; any in-flight one means do not re-send.
-    // With our stored Paystack refund id, answer for exactly that refund: another refund of the same amount on the
-    // same transaction must not stand in for it.
-    if (input.providerRef) {
-      const own = list
-        .map(asRecord)
-        .filter((x): x is Record<string, unknown> => x !== null)
-        .filter(ours)
-        .find((x) => x.id !== undefined && x.id !== null && String(x.id) === input.providerRef);
-      if (!own) return { status: 'not_found' };
-      const status: LookupStatus = own.status === 'processed' ? 'success' : own.status === 'failed' ? 'failed' : 'pending';
-      return { status, providerRef: input.providerRef };
+    for (const status of ['success', 'pending', 'failed'] as const) {
+      const hit = matches.find((x) => refundStatus(x.status) === status);
+      if (hit) return { status, providerRef: idOf(hit) };
     }
-    const rank: Array<[LookupStatus, (s: unknown) => boolean]> = [
-      ['success', (s) => s === 'processed'],
-      ['pending', (s) => s !== 'processed' && s !== 'failed'],
-      ['failed', (s) => s === 'failed'],
-    ];
-    for (const [status, test] of rank) {
-      const hit = matches.find((x) => test(x.status));
-      if (hit) return { status, providerRef: hit.id === undefined || hit.id === null ? undefined : String(hit.id) };
-    }
-    return { status: 'not_found' };
+    // "Never sent" only when the filter demonstrably worked (every entry is this transaction's) and we saw every page.
+    // Otherwise our refund may be further back: re-sending could pay a partial refund twice, so wait instead.
+    if (complete && listed.every(ours)) return { status: 'not_found' };
+    console.warn(`paystack GET /refund: ${complete ? 'list not filtered by transaction' : 'list longer than the pages read'}; treating as pending`);
+    return { status: 'pending' };
   }
 
   async transfer(input: {

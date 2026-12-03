@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(37);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.can_send_emergency_sms(uuid, timestamptz)', 'execute')
@@ -187,6 +187,34 @@ select lives_ok($$ select public.anonymise_user('00000000-0000-0000-0000-0000000
   'anonymise_user runs for a user with a push subscription');
 select is((select count(*)::int from public.push_subscriptions where user_id = '00000000-0000-0000-0000-0000000005c1'),
   0, 'anonymising a user deletes their push subscriptions');
+
+-- ---------- final review fixes (20270101000005) ----------
+select ok(not has_function_privilege('anon', 'public.refund_claimable(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.refund_claimable(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.refund_claimable(uuid)', 'execute'),
+  'refund_claimable is service_role only');
+select ok(not has_function_privilege('anon', 'public.retry_failed_final_refund(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.retry_failed_final_refund(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.retry_failed_final_refund(uuid)', 'execute'),
+  'retry_failed_final_refund is service_role only');
+select ok(not has_function_privilege('anon', 'public.retry_failed_final_payout(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.retry_failed_final_payout(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.retry_failed_final_payout(uuid)', 'execute'),
+  'retry_failed_final_payout is service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public.claim_stale_refunds(timestamptz, int)'),
+       to_regprocedure('public.fail_refund_attempt(text)'),
+       to_regprocedure('public.refund_claimable(uuid)'),
+       to_regprocedure('public.due_refunds(timestamptz)'),
+       to_regprocedure('public.start_refund(uuid, text, timestamptz)'),
+       to_regprocedure('public.retry_failed_final_refund(uuid)'),
+       to_regprocedure('public.claim_stale_payouts(timestamptz, int)'),
+       to_regprocedure('public.fail_payout_attempt(uuid, timestamptz)'),
+       to_regprocedure('public.retry_failed_final_payout(uuid)'))),
+  9, 'the review-fix functions are security definer with search_path = ''''');
 
 select * from finish();
 rollback;

@@ -16,7 +16,15 @@ export type AttentionItem = {
   createdAt: string;
   /** payout_bounce only: the driver to retry. */
   driverId?: string;
+  /**
+   * Refund or payout still pending with the provider WAITING_DAYS after its first claim (Paystack has not finished it,
+   * e.g. a refund in `needs-attention`). Not given up: the jobs keep asking, and nothing is re-sent.
+   */
+  waiting?: boolean;
 };
+
+/** A refund or payout still pending this long after its first claim is shown to staff. */
+export const WAITING_HOURS = 48;
 
 function shortName(p: { first_name: string | null; last_name: string | null } | undefined): string {
   const first = (p?.first_name ?? "").trim();
@@ -25,23 +33,27 @@ function shortName(p: { first_name: string | null; last_name: string | null } | 
 }
 
 /**
- * Refunds and payouts the jobs gave up on (failed_final, after 5 attempts), and drivers whose payouts keep bouncing
- * (2 reversals in 7 days), newest first. Staff check each one with the provider: a refund is still owed to the
+ * Refunds and payouts the jobs gave up on (failed_final, after 5 attempts), refunds and payouts still waiting on the
+ * provider more than 48 hours after their first claim, and drivers whose payouts keep bouncing (2 reversals in 7
+ * days), newest first. Staff check each one with the provider: a refund is still owed to the
  * passenger, a failed_final payout's money is still in transfers_in_transit, a bouncing driver's money is back in their
  * balance until their bank details are fixed or an admin retries.
  */
 export async function listNeedsAttention(db: SupabaseClient, limit = 100, now: Date = new Date()): Promise<AttentionItem[]> {
+  const waitingSince = new Date(now.getTime() - WAITING_HOURS * 3600_000).toISOString();
+  // failed_final rows, plus pending rows whose first claim (created_at) is over 48 h old.
+  const stuck = `status.eq.failed_final,and(status.eq.pending,created_at.lte.${waitingSince})`;
   const [refunds, payouts, bounced] = await Promise.all([
     db
       .from("refunds")
-      .select("id, refund_ref, amount_kobo, attempts, created_at, payments!inner(reference, passenger_id)")
-      .eq("status", "failed_final")
+      .select("id, refund_ref, amount_kobo, attempts, status, created_at, payments!inner(reference, passenger_id)")
+      .or(stuck)
       .order("created_at", { ascending: false })
       .limit(limit),
     db
       .from("payouts")
-      .select("id, transfer_ref, driver_id, amount_kobo, attempts, created_at")
-      .eq("status", "failed_final")
+      .select("id, transfer_ref, driver_id, amount_kobo, attempts, status, created_at")
+      .or(stuck)
       .order("created_at", { ascending: false })
       .limit(limit),
     db.rpc("bounced_payout_drivers", { p_now: now.toISOString() }),
@@ -70,6 +82,7 @@ export async function listNeedsAttention(db: SupabaseClient, limit = 100, now: D
       paymentReference: r.payment.reference,
       attempts: Number(r.attempts),
       createdAt: r.created_at as string,
+      ...(r.status === "pending" ? { waiting: true } : {}),
     })),
     ...(payouts.data ?? []).map((p) => ({
       kind: "payout" as const,
@@ -79,6 +92,7 @@ export async function listNeedsAttention(db: SupabaseClient, limit = 100, now: D
       reference: p.transfer_ref as string,
       attempts: Number(p.attempts),
       createdAt: p.created_at as string,
+      ...(p.status === "pending" ? { waiting: true } : {}),
     })),
     ...bounceRows.map((b) => ({
       kind: "payout_bounce" as const,

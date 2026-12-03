@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireActive, requireUser } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getMapsProvider } from '@/features/maps/get-provider';
+import { limitedPlaceSearch, type PlaceSearchResult } from '@/features/maps/search-limit';
 import { seatPriceKobo } from '@/features/pricing/pricing';
 import { getPricingSettings } from '@/features/pricing/settings';
 import { formatNaira } from '@/lib/money';
@@ -12,10 +13,9 @@ import { codeForMessage } from './messages';
 
 export type PlaceOption = { id: string; name: string };
 
-export async function searchPlacesAction(query: string): Promise<PlaceOption[]> {
+export async function searchPlacesAction(query: string): Promise<PlaceSearchResult> {
   await requireUser();
-  const places = await getMapsProvider().searchPlaces(String(query).slice(0, 80));
-  return places.map((p) => ({ id: p.id, name: p.name }));
+  return limitedPlaceSearch(query);
 }
 
 /** "{first}→{last} ≈ ₦X per seat" for the live example in the form; null when it can't be worked out. */

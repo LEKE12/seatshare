@@ -49,16 +49,19 @@ describe('GoogleMapsProvider.searchPlaces', () => {
     expect(await new GoogleMapsProvider(KEY).searchPlaces('zz')).toEqual([]);
   });
 
-  it('posts the autocomplete request and completes each suggestion via details', async () => {
-    handler = (url) =>
-      url.includes(':autocomplete')
-        ? json({ suggestions: [suggestion('p1', 'One'), suggestion('p2', 'Two')] })
-        : json(details(url.split('/').pop()!));
+  it('returns id and name from the autocomplete reply alone, with no Place Details call', async () => {
+    handler = (url) => {
+      if (!url.includes(':autocomplete')) throw new Error(`unexpected ${url}`);
+      return json({
+        suggestions: [
+          { placePrediction: { placeId: 'p1', text: { text: 'Yaba, Lagos, Nigeria' }, structuredFormat: { mainText: { text: 'Yaba' } } } },
+          suggestion('p2', 'Two'),
+        ],
+      });
+    };
     const out = await new GoogleMapsProvider(KEY).searchPlaces('  Yaba ');
-    expect(out).toEqual([
-      { id: 'p1', name: 'Name p1', lat: 6.5, lng: 3.4 },
-      { id: 'p2', name: 'Name p2', lat: 6.5, lng: 3.4 },
-    ]);
+    expect(out).toEqual([{ id: 'p1', name: 'Yaba' }, { id: 'p2', name: 'Two' }]);
+    expect(calls).toHaveLength(1);
     const auto = calls[0];
     expect(auto.method).toBe('POST');
     expect(auto.url).toBe('https://places.googleapis.com/v1/places:autocomplete');
@@ -69,34 +72,19 @@ describe('GoogleMapsProvider.searchPlaces', () => {
       locationBias: { circle: { center: { latitude: 6.5244, longitude: 3.3792 }, radius: 50000 } },
     });
     expect(auto.signal).toBeInstanceOf(AbortSignal);
-    const det = calls.slice(1);
-    expect(det.map((c) => c.url).sort()).toEqual([
-      'https://places.googleapis.com/v1/places/p1',
-      'https://places.googleapis.com/v1/places/p2',
-    ]);
-    for (const c of det) {
-      expect(c.method).toBe('GET');
-      expect(c.headers['x-goog-fieldmask']).toBe('id,displayName,location');
-      expect(c.headers['x-goog-api-key']).toBe(KEY);
-    }
+    expect(calls.some((c) => c.url.includes('/places/'))).toBe(false);
   });
 
-  it('returns at most 8 results', async () => {
-    handler = (url) =>
-      url.includes(':autocomplete')
-        ? json({ suggestions: Array.from({ length: 12 }, (_, i) => suggestion(`p${i}`, `P${i}`)) })
-        : json(details(url.split('/').pop()!));
+  it('returns at most 8 results, from one request', async () => {
+    handler = () => json({ suggestions: Array.from({ length: 12 }, (_, i) => suggestion(`p${i}`, `P${i}`)) });
     const out = await new GoogleMapsProvider(KEY).searchPlaces('lekki');
     expect(out).toHaveLength(8);
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(1);
   });
 
-  it('skips suggestions without a place prediction (query predictions)', async () => {
-    handler = (url) =>
-      url.includes(':autocomplete')
-        ? json({ suggestions: [{ queryPrediction: { text: { text: 'x' } } }, suggestion('p1', 'One')] })
-        : json(details('p1'));
-    expect(await new GoogleMapsProvider(KEY).searchPlaces('ab')).toHaveLength(1);
+  it('skips suggestions without a place prediction (query predictions) or without a name', async () => {
+    handler = () => json({ suggestions: [{ queryPrediction: { text: { text: 'x' } } }, { placePrediction: { placeId: 'p0' } }, suggestion('p1', 'One')] });
+    expect(await new GoogleMapsProvider(KEY).searchPlaces('ab')).toEqual([{ id: 'p1', name: 'One' }]);
   });
 
   it('degrades to [] on a 500, a network error or a malformed body, never leaking the key', async () => {
@@ -143,10 +131,20 @@ describe('GoogleMapsProvider cache', () => {
       url.includes(':autocomplete') ? json({ suggestions: [suggestion('p1', 'One')] }) : json(details('p1'));
     const p = new GoogleMapsProvider(KEY);
     await p.searchPlaces('Yaba');
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
     await p.searchPlaces('  yaba  ');
+    expect(calls).toHaveLength(1);
+    await p.getPlace('p1');
     await p.getPlace('p1');
     expect(calls).toHaveLength(2);
+  });
+
+  it('caches an unknown id (404), so repeated lookups of a bad id cost one call', async () => {
+    handler = () => json({ error: {} }, 404);
+    const p = new GoogleMapsProvider(KEY);
+    expect(await p.getPlace('nope')).toBeNull();
+    expect(await p.getPlace('nope')).toBeNull();
+    expect(calls).toHaveLength(1);
   });
 
   it('does not cache failures, and expires after 5 minutes', async () => {
