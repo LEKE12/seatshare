@@ -2000,6 +2000,37 @@ export type Database = {
           },
         ];
       };
+      search_events: {
+        Row: {
+          company_only: boolean;
+          from_area: string;
+          id: number;
+          outcome: string;
+          searched_at: string;
+          to_area: string;
+          wanted_hour: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_only?: boolean;
+          from_area: string;
+          id?: never;
+          outcome: string;
+          searched_at: string;
+          to_area: string;
+          wanted_hour?: number | null;
+        };
+        Update: {
+          company_only?: boolean;
+          from_area?: string;
+          id?: never;
+          outcome?: string;
+          searched_at?: string;
+          to_area?: string;
+          wanted_hour?: number | null;
+        };
+        Relationships: [];
+      };
       share_links: {
         Row: {
           booking_id: string;
@@ -2802,6 +2833,7 @@ export type Database = {
         Returns: number;
       };
       post_trip: { Args: { payload: Json }; Returns: string };
+      purge_search_events: { Args: { p_now: string }; Returns: number };
       rate_booking: {
         Args: {
           p_booking: string;
@@ -2888,6 +2920,19 @@ export type Database = {
       reverse_refund: {
         Args: { p_provider_ref: string; p_refund_ref: string };
         Returns: boolean;
+      };
+      route_supply: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          departure_at: string;
+          first_lat: number;
+          first_lng: number;
+          instance_id: string;
+          last_lat: number;
+          last_lng: number;
+          seats_booked: number;
+          seats_offered: number;
+        }[];
       };
       search_trips: {
         Args: {

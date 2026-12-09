@@ -160,7 +160,7 @@ export async function searchTrips(
     p_company_only: viewerId !== null && input.companyOnly === true,
   });
   if (error) return { ok: false, message: 'Something went wrong, please try again.' };
-  return { ok: true, results: await toResults(db, (data ?? []) as Row[]) };
+  return { ok: true, results: await toResults(db, ((data ?? []) as Row[]).filter((r) => r.seats_left > 0)) };
 }
 
 export async function getInstanceDetail(
