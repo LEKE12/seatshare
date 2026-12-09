@@ -17,3 +17,12 @@ export function refuseReason(env: NodeJS.ProcessEnv): string | null {
     ? 'pnpm phone is for local testing only and will not run with APP_ENV=production.'
     : null;
 }
+
+export type CloudflaredChoice = 'package' | 'install' | 'path' | 'none';
+
+/** Which cloudflared to use: the package's binary if on disk, else install it once, else the one on PATH, else none. */
+export function chooseCloudflared(s: { binExists: boolean; installFailed: boolean; onPath: boolean }): CloudflaredChoice {
+  if (s.binExists) return 'package';
+  if (!s.installFailed) return 'install';
+  return s.onPath ? 'path' : 'none';
+}

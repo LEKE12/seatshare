@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTunnelUrl, phoneEnv, refuseReason } from '../../scripts/phone-core';
+import { chooseCloudflared, parseTunnelUrl, phoneEnv, refuseReason } from '../../scripts/phone-core';
 
 describe('parseTunnelUrl', () => {
   it('finds the tunnel URL in a cloudflared log line', () => {
@@ -34,5 +34,22 @@ describe('refuseReason', () => {
   });
   it('allows anything else', () => {
     expect(refuseReason(env({}))).toBeNull();
+  });
+});
+
+describe('chooseCloudflared', () => {
+  const base = { binExists: false, installFailed: false, onPath: false };
+  it('uses the package binary without installing when it exists', () => {
+    expect(chooseCloudflared({ ...base, binExists: true })).toBe('package');
+  });
+  it('installs when the binary is missing and install has not been tried', () => {
+    expect(chooseCloudflared(base)).toBe('install');
+  });
+  it('falls back to an existing binary after a failed install', () => {
+    expect(chooseCloudflared({ ...base, binExists: true, installFailed: true })).toBe('package');
+  });
+  it('falls back to PATH, then none, after a failed install', () => {
+    expect(chooseCloudflared({ ...base, installFailed: true, onPath: true })).toBe('path');
+    expect(chooseCloudflared({ ...base, installFailed: true })).toBe('none');
   });
 });

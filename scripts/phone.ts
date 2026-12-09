@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import qrcode from 'qrcode-terminal';
-import { parseTunnelUrl, phoneEnv, refuseReason } from './phone-core';
+import { chooseCloudflared, parseTunnelUrl, phoneEnv, refuseReason } from './phone-core';
 import { loadEnvLocal } from './env-file';
 
 const SUPABASE_LOCAL = 'http://127.0.0.1:54321';
@@ -29,15 +30,23 @@ async function databaseIsUp(): Promise<boolean> {
 
 /** Returns the cloudflared command to run, or null if there is none. */
 async function ensureCloudflared(): Promise<string | null> {
-  try {
-    // Imported lazily: pnpm skips dependency install scripts, so the binary is fetched here on first use.
-    const { bin, install } = await import('cloudflared');
-    await install(bin);
-    return bin;
-  } catch {
-    console.error("Install Cloudflare's tunnel: brew install cloudflared");
-    const found = spawnSync('cloudflared', ['--version'], { stdio: 'ignore' });
-    return found.status === 0 ? 'cloudflared' : null;
+  // Imported lazily: pnpm skips dependency install scripts, so the binary is fetched here on first use.
+  const { bin, install } = await import('cloudflared');
+  const onPath = () => spawnSync('cloudflared', ['--version'], { stdio: 'ignore' }).status === 0;
+  let installFailed = false;
+  for (;;) {
+    const choice = chooseCloudflared({ binExists: existsSync(bin), installFailed, onPath: installFailed && onPath() });
+    if (choice === 'package') return bin;
+    if (choice === 'path') return 'cloudflared';
+    if (choice === 'none') {
+      console.error("Install Cloudflare's tunnel: brew install cloudflared");
+      return null;
+    }
+    try {
+      await install(bin);
+    } catch {
+      installFailed = true;
+    }
   }
 }
 
