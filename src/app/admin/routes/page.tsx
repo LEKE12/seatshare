@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth/guards';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { Button, Card, EmptyState, PageHeader, buttonClass, fieldClass, labelClass } from '@/components/ui';
 import { buildRoutesReport, parseFilters } from '@/features/metrics/routes-report';
@@ -7,6 +8,7 @@ export const dynamic = 'force-dynamic';
 type SP = { period?: string; since?: string; band?: string };
 
 export default async function AdminRoutesPage({ searchParams }: { searchParams: Promise<SP> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const f = parseFilters(sp, new Date());
   let rows;

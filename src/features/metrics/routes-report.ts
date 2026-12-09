@@ -73,21 +73,30 @@ export function aggregateRoutes(supply: SupplyRow[], searches: SearchEventRow[],
     Number(isOther(a)) - Number(isOther(b)) || b.noCar - a.noCar || b.searches - a.searches || a.route.localeCompare(b.route));
 }
 
-export async function buildRoutesReport(db: SupabaseClient, f: Filters): Promise<RouteRow[]> {
-  const supplyRes = await db.rpc('route_supply', { p_from: f.from.toISOString(), p_to: f.to.toISOString() });
-  if (supplyRes.error) throw new Error(supplyRes.error.message);
-  const events: SearchEventRow[] = [];
-  const PAGE = 1000;
+const PAGE = 1000;
+
+/** Reads every page until an empty one: the server's max-rows may be below PAGE, so a short page is not the end. */
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await db.from('search_events')
-      .select('from_area, to_area, wanted_hour, outcome')
-      .gte('searched_at', f.from.toISOString()).lt('searched_at', f.to.toISOString())
-      .order('id').range(offset, offset + PAGE - 1);
+    const { data, error } = await page(offset, offset + PAGE - 1);
     if (error) throw new Error(error.message);
-    events.push(...(data as SearchEventRow[]));
-    if (data.length < PAGE) break;
+    if (!data || data.length === 0) break;
+    out.push(...(data as T[]));
   }
-  return aggregateRoutes((supplyRes.data ?? []) as SupplyRow[], events, f.band);
+  return out;
+}
+
+export async function buildRoutesReport(db: SupabaseClient, f: Filters): Promise<RouteRow[]> {
+  const from = f.from.toISOString();
+  const to = f.to.toISOString();
+  const supply = await readAll<SupplyRow>((a, b) => db.rpc('route_supply', { p_from: from, p_to: to }).range(a, b));
+  const events = await readAll<SearchEventRow>((a, b) =>
+    db.from('search_events')
+      .select('from_area, to_area, wanted_hour, outcome')
+      .gte('searched_at', from).lt('searched_at', to)
+      .order('id').range(a, b));
+  return aggregateRoutes(supply, events, f.band);
 }
 
 export const ROUTES_CSV_HEADER = 'route,trips,seats_offered,seats_booked,full_pct,searches,no_car,no_car_full,no_car_none';

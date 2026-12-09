@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { FakeMapsProvider } from '@/features/maps/fake-provider';
@@ -16,7 +16,7 @@ const db = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABAS
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const maps = new FakeMapsProvider();
-const NOW = new Date('2026-12-09T09:00:00Z');
+const NOW = new Date('2031-03-09T09:00:00Z');
 const users: string[] = [];
 
 async function makeUser(driver: boolean): Promise<string> {
@@ -36,11 +36,11 @@ async function makeUser(driver: boolean): Promise<string> {
   return data.user.id;
 }
 
-beforeAll(async () => {
-  await db.from('search_events').delete().gte('id', 0);
-});
+// A far-off window where no seed or other test has data; only the rows this test inserts are removed.
+const eventIds: number[] = [];
+
 afterAll(async () => {
-  await db.from('search_events').delete().gte('id', 0);
+  if (eventIds.length) await db.from('search_events').delete().in('id', eventIds);
   for (const u of users) await deleteUserAndData(db, u, new FakeNotifier(db)).catch(() => {});
 });
 
@@ -49,7 +49,7 @@ describe('buildRoutesReport', () => {
     const driver = await makeUser(true);
     const passengers = [await makeUser(false), await makeUser(false)];
     const t = await postTrip({ db, maps, now: () => NOW }, driver, {
-      kind: 'one_off', oneOffDate: '2026-12-10', placeIds: ['gbagada-2', 'marina'], departureTime: '07:30',
+      kind: 'one_off', oneOffDate: '2031-03-10', placeIds: ['gbagada-2', 'marina'], departureTime: '07:30',
       seatsOffered: 3, ratePerKmKobo: 4000, womenOnly: false, noSmoking: false, hasAc: true, quietRide: false, visibility: 'public',
     });
     if (!t.ok) throw new Error(t.message);
@@ -64,13 +64,14 @@ describe('buildRoutesReport', () => {
       await confirmPayment({ db, payments: new FakePaymentProvider(db), now: () => NOW }, r.reference);
     }
 
-    await db.from('search_events').insert([
+    const { data: inserted } = await db.from('search_events').insert([
       { searched_at: NOW.toISOString(), from_area: 'Gbagada', to_area: 'Marina', wanted_hour: 8, outcome: 'none', company_only: false },
       { searched_at: NOW.toISOString(), from_area: 'Gbagada', to_area: 'Marina', wanted_hour: 8, outcome: 'found', company_only: false },
-    ]).throwOnError();
+    ]).select('id').throwOnError();
+    eventIds.push(...inserted!.map((e) => e.id));
 
-    const f = parseFilters({}, new Date('2026-12-11T09:00:00Z'));
-    const rows = await buildRoutesReport(db, { ...f, from: new Date('2026-12-08T00:00:00Z'), to: new Date('2026-12-12T00:00:00Z') });
+    const f = parseFilters({}, new Date('2031-03-11T09:00:00Z'));
+    const rows = await buildRoutesReport(db, { ...f, from: new Date('2031-03-08T00:00:00Z'), to: new Date('2031-03-12T00:00:00Z') });
     const row = rows.find((x) => x.route === 'Gbagada → Marina');
     expect(row).toMatchObject({ trips: 1, seatsOffered: 3, seatsBooked: 2, fullPct: 67, searches: 2, noCar: 1 });
   });

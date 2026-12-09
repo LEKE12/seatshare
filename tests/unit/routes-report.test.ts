@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ROUTES_CSV_HEADER, aggregateRoutes, inBand, parseFilters, routesCsv, routesFilename, type RouteRow,
+  ROUTES_CSV_HEADER, aggregateRoutes, buildRoutesReport, inBand, parseFilters, routesCsv, routesFilename, type RouteRow,
 } from '@/features/metrics/routes-report';
 
 const NOW = new Date('2026-12-09T10:00:00Z');
@@ -103,5 +103,30 @@ describe('routesCsv', () => {
   });
   it('names the file by Lagos dates', () => {
     expect(routesFilename(parseFilters({}, NOW), NOW)).toBe('seatshare-routes-2026-12-02-to-2026-12-09.csv');
+  });
+});
+
+describe('buildRoutesReport pagination', () => {
+  // A stub db that, like PostgREST with max-rows 1000, never returns more than 1000 rows per range.
+  const supply = Array.from({ length: 2300 }, (_, i) => ({
+    instance_id: String(i), departure_at: '2026-12-09T07:00:00Z', seats_offered: 1, seats_booked: 1,
+    first_lat: 6.5, first_lng: 3.4, last_lat: 6.5, last_lng: 3.4,
+  }));
+  const events = Array.from({ length: 1500 }, () => ({ from_area: 'A', to_area: 'B', wanted_hour: 8, outcome: 'none' }));
+  const slice = (rows: unknown[]) => ({
+    range: async (a: number, b: number) => ({ data: rows.slice(a, Math.min(b, a + 999) + 1), error: null }),
+  });
+  const chain = (rows: unknown[]) => {
+    const c: Record<string, unknown> = { ...slice(rows) };
+    for (const k of ['select', 'gte', 'lt', 'order']) c[k] = () => c;
+    return c;
+  };
+  const db = { rpc: () => slice(supply), from: () => chain(events) } as never;
+
+  it('reads every page of supply and search events', async () => {
+    const f = parseFilters({}, NOW);
+    const rows = await buildRoutesReport(db, f);
+    expect(rows.reduce((n, r) => n + r.trips, 0)).toBe(2300);
+    expect(rows.reduce((n, r) => n + r.searches, 0)).toBe(1500);
   });
 });

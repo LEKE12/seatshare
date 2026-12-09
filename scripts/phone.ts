@@ -11,10 +11,14 @@ const TUNNEL_TIMEOUT_MS = 60_000;
 const children: ChildProcess[] = [];
 let stopping = false;
 
+function killChildren(): void {
+  for (const c of children) if (c.exitCode === null && !c.killed) c.kill('SIGTERM');
+}
+
 function stop(code: number): never {
   if (!stopping) {
     stopping = true;
-    for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
+    killChildren();
   }
   process.exit(code);
 }
@@ -86,6 +90,8 @@ function openTunnel(cmd: string, target: string): Promise<string> {
 }
 
 async function main(): Promise<void> {
+  // APP_ENV is normally set in .env.local, so load it before checking (real environment variables still win).
+  loadEnvLocal();
   const refusal = refuseReason(process.env);
   if (refusal) {
     console.error(refusal);
@@ -120,9 +126,13 @@ async function main(): Promise<void> {
     clearTimeout(timer);
   }
 
-  loadEnvLocal();
-  const dev = spawn('pnpm', ['dev'], { stdio: 'inherit', env: phoneEnv(process.env, appUrl, supabaseUrl) });
+  // Pinned to 3000 (where the tunnel points): fails fast instead of moving to another port.
+  const dev = spawn('pnpm', ['dev', '--port', '3000'], { stdio: 'inherit', env: phoneEnv(process.env, appUrl, supabaseUrl) });
   children.push(dev);
+  dev.on('error', (e) => {
+    console.error(`Could not start the app: ${e.message}`);
+    stop(1);
+  });
   dev.on('exit', () => stop(0));
 
   console.log(`\nOpen on your phone: ${appUrl}\n`);
@@ -132,6 +142,9 @@ async function main(): Promise<void> {
 
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
+process.on('SIGHUP', () => stop(0));
+// Last resort for any other way out (uncaught error, normal exit): never leave a tunnel or the dev server running.
+process.on('exit', killChildren);
 main().catch((e) => {
   console.error(e instanceof Error ? e.message : String(e));
   stop(1);

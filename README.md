@@ -51,7 +51,7 @@ Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accep
 
 ### Test on your phone
 
-You can open the app running on your Mac from your real phone, over a secure link. You need Docker running, and the one-time `pnpm install` above (it also fetches the free Cloudflare tunnel tool). If the command later says it could not get the tool, install it yourself:
+You can open the app running on your Mac from your real phone, over a secure link. You need Docker running, and the one-time `pnpm install` above. The first time you run `pnpm phone` it downloads the free Cloudflare tunnel tool, so that run takes a little longer. If the command says it could not get the tool, install it yourself:
 
 ```bash
 brew install cloudflared
@@ -75,6 +75,7 @@ Good to know:
 
 - The link is different every time you run `pnpm phone`, and it only works while the command is running. Press Ctrl+C to stop it.
 - The link shows local test data only, never real accounts or money. Anyone who has the link can open it while it runs, so do not share it.
+- While `pnpm phone` runs, anyone with the link can see and change everything in your local test database, so only share it with people you trust and never put real customer data in it.
 
 ## Commands
 
