@@ -283,6 +283,7 @@ describe("runJobs", () => {
       "payouts",
       "invoices",
       "low-balance",
+      "purge-search-events",
     ]);
     expect(await runJobs(deps, NOW, [])).toEqual({});
   });

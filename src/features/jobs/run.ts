@@ -10,6 +10,7 @@ import { releaseJob } from "./release";
 import { refundsJob } from "./refunds";
 import { payoutsJob } from "./payouts";
 import { invoicesJob, lowBalanceJob } from "./invoices";
+import { purgeSearchEventsJob } from "./purge-search-events";
 
 export type JobDeps = {
   db: SupabaseClient;
@@ -33,6 +34,7 @@ export const JOBS: Job[] = [
   payoutsJob,
   invoicesJob,
   lowBalanceJob,
+  purgeSearchEventsJob,
 ];
 
 /** Stop starting new jobs after this long, so a slow provider cannot push the run past the route's 300 s limit. */

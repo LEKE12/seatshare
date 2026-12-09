@@ -130,7 +130,13 @@ export async function searchTrips(
   deps: Deps,
   viewerId: string | null,
   input: SearchInput,
-): Promise<{ ok: true; results: SearchResult[] } | { ok: false; message: string }> {
+): Promise<
+  | {
+      ok: true; results: SearchResult[]; outcome: 'found' | 'full' | 'none';
+      from: { lat: number; lng: number }; to: { lat: number; lng: number };
+    }
+  | { ok: false; message: string }
+> {
   const { db, maps } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const [from, to] = await Promise.all([maps.getPlace(String(input.fromPlaceId)), maps.getPlace(String(input.toPlaceId))]);
@@ -160,7 +166,10 @@ export async function searchTrips(
     p_company_only: viewerId !== null && input.companyOnly === true,
   });
   if (error) return { ok: false, message: 'Something went wrong, please try again.' };
-  return { ok: true, results: await toResults(db, ((data ?? []) as Row[]).filter((r) => r.seats_left > 0)) };
+  const rows = (data ?? []) as Row[];
+  const results = await toResults(db, rows.filter((r) => r.seats_left > 0));
+  const outcome = results.length > 0 ? 'found' : rows.length > 0 ? 'full' : 'none';
+  return { ok: true, results, outcome, from: { lat: from.lat, lng: from.lng }, to: { lat: to.lat, lng: to.lng } };
 }
 
 export async function getInstanceDetail(

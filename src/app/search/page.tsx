@@ -1,9 +1,11 @@
+import { headers } from 'next/headers';
 import { Button, Card, EmptyState, PageHeader, fieldClass, labelClass } from '@/components/ui';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { lagosDate } from '@/lib/time/lagos';
 import { getMapsProvider } from '@/features/maps/get-provider';
 import { getMembership } from '@/features/companies/queries';
+import { recordSearch } from '@/features/metrics/record-search';
 import { searchTrips } from '@/features/search/search';
 import { PlacePicker } from './place-picker';
 import { ResultCard } from './result-card';
@@ -29,6 +31,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         fromPlaceId: sp.from ?? '', toPlaceId: sp.to ?? '', date, time: sp.time || undefined, womenDriversOnly: sp.women === 'on', companyOnly: membership !== null && sp.company === 'on',
       })
     : null;
+  if (outcome?.ok) {
+    // viewerKey is used only for in-memory repeat suppression; it is never stored.
+    const viewerKey = viewerId ?? (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'anon';
+    await recordSearch({ db }, {
+      viewerKey, from: outcome.from, to: outcome.to, date, time: sp.time || undefined,
+      outcome: outcome.outcome, companyOnly: membership !== null && sp.company === 'on',
+    });
+  }
   const [fromPlace, toPlace] = await Promise.all([
     sp.from ? maps.getPlace(sp.from) : null,
     sp.to ? maps.getPlace(sp.to) : null,
