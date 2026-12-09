@@ -371,6 +371,50 @@ describe('dispute refund before release (final review minor 3)', () => {
   });
 });
 
+describe('a dispute refund before release frees the cap; after release it still counts', () => {
+  const used = async (company: string, user: string, at: Date) => {
+    const { data, error } = await db.rpc('company_subsidy_used_at', { p_company: company, p_user: user, p_month: '2026-12', p_now: iso(at) });
+    if (error) throw error;
+    return Number(data);
+  };
+  async function resolve(bookingId: string, outcome: 'refund_seat' | 'refund_all', at: Date) {
+    const admin = await makeUser({ admin: true });
+    await db.from('bookings').update({ disputed_at: iso(at) }).eq('id', bookingId).throwOnError();
+    const { error } = await db.rpc('resolve_dispute', { p_booking: bookingId, p_admin: admin, p_outcome: outcome, p_now: iso(at) });
+    if (error) throw error;
+  }
+
+  it.each(['refund_seat', 'refund_all'] as const)('%s before release: the whole subsidy leaves the cap', async (outcome) => {
+    const s = await scene('invoice', { kind: 'percent', percent: 50 });
+    const at = await finish(s, 'completed');
+    expect(await used(s.company, s.ada, at)).toBe(32500);
+    await resolve(s.booking.id, outcome, at);
+    const { data: b } = await db.from('bookings').select('refunded_before_release').eq('id', s.booking.id).single();
+    expect(b!.refunded_before_release).toBe(true);
+    expect(await used(s.company, s.ada, at)).toBe(0);
+    expect(await receivable(s.company)).toBe(0);
+  });
+
+  it('refund after release still counts against the cap (Phase 4 ruling)', async () => {
+    const s = await scene('invoice', { kind: 'percent', percent: 50 });
+    const at = await finish(s, 'completed');
+    await release(s.booking.id, at);
+    await resolve(s.booking.id, 'refund_seat', at);
+    const { data: b } = await db.from('bookings').select('refunded_before_release').eq('id', s.booking.id).single();
+    expect(b!.refunded_before_release).toBe(false);
+    expect(await used(s.company, s.ada, at)).toBe(32500);
+  });
+
+  it('a dispute released to the driver keeps counting', async () => {
+    const s = await scene('invoice', { kind: 'percent', percent: 50 });
+    const at = await finish(s, 'completed');
+    const admin = await makeUser({ admin: true });
+    await db.from('bookings').update({ disputed_at: iso(at) }).eq('id', s.booking.id).throwOnError();
+    await db.rpc('resolve_dispute', { p_booking: s.booking.id, p_admin: admin, p_outcome: 'release', p_now: iso(at) }).throwOnError();
+    expect(await used(s.company, s.ada, at)).toBe(32500);
+  });
+});
+
 describe('dispute refund after release', () => {
   async function disputeAndResolve(bookingId: string, outcome: 'refund_seat' | 'refund_all', at: Date) {
     const admin = await makeUser({ admin: true });

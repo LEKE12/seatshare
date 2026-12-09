@@ -127,6 +127,7 @@ export type Database = {
           passenger_id: string;
           payment_id: string;
           pickup_position: number;
+          refunded_before_release: boolean;
           released_at: string | null;
           reminded_15_at: string | null;
           reminded_60_at: string | null;
@@ -158,6 +159,7 @@ export type Database = {
           passenger_id: string;
           payment_id: string;
           pickup_position: number;
+          refunded_before_release?: boolean;
           released_at?: string | null;
           reminded_15_at?: string | null;
           reminded_60_at?: string | null;
@@ -188,6 +190,7 @@ export type Database = {
           passenger_id?: string;
           payment_id?: string;
           pickup_position?: number;
+          refunded_before_release?: boolean;
           released_at?: string | null;
           reminded_15_at?: string | null;
           reminded_60_at?: string | null;

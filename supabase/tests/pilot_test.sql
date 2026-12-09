@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(23);
 
 -- ---------- privileges ----------
 select ok(not has_function_privilege('anon', 'public.route_supply(timestamptz, timestamptz)', 'execute')
@@ -107,6 +107,47 @@ select results_eq(
       '2027-03-10T05:00:00Z', '2027-03-10T06:30:00Z', 2000, null, false, false, '2027-03-09T00:00:00Z', false)$$,
   $$values ('00000000-0000-0000-0000-0000000006e1'::uuid, 0)$$,
   'search_trips returns a full instance with seats_left = 0');
+
+-- ---------- refund before release frees the cap ----------
+select ok(not has_function_privilege('anon', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public.resolve_dispute(uuid, uuid, text, timestamptz)', 'execute'),
+  'resolve_dispute stays service_role only');
+select ok(not has_function_privilege('anon', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute')
+  and has_function_privilege('service_role', 'public._subsidy_committed(public.bookings, timestamptz)', 'execute'),
+  '_subsidy_committed stays service_role only');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.prosecdef and p.proconfig @> array['search_path=""']
+     and p.oid in (
+       to_regprocedure('public.resolve_dispute(uuid, uuid, text, timestamptz)'),
+       to_regprocedure('public._subsidy_committed(public.bookings, timestamptz)'))),
+  2, 'resolve_dispute and _subsidy_committed are security definer with search_path = ''''');
+
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000006a7', '2348000006007', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000006a8', '2348000006008', 'authenticated', 'authenticated');
+update public.profiles set is_admin = true, status = 'active' where id = '00000000-0000-0000-0000-0000000006a8';
+insert into public.companies (id, name, billing_mode, monthly_fee_kobo) values
+  ('00000000-0000-0000-0000-0000000006d1', 'Cap Co', 'invoice', 0);
+insert into public.payments (id, reference, passenger_id, amount_kobo, provider) values
+  ('00000000-0000-0000-0000-0000000006c7', 'ss_pgtap_cap1', '00000000-0000-0000-0000-0000000006a7', 0, 'none'),
+  ('00000000-0000-0000-0000-0000000006c8', 'ss_pgtap_cap2', '00000000-0000-0000-0000-0000000006a7', 0, 'none');
+-- two completed, subsidised bookings (2000 kobo each) on e1 (March 2027, Lagos); the first is not released, the second is
+insert into public.bookings (id, payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, status, hold_expires_at, company_id, subsidy_kobo, disputed_at, released_at) values
+  ('00000000-0000-0000-0000-0000000006f1', '00000000-0000-0000-0000-0000000006c7', '00000000-0000-0000-0000-0000000006e1', '00000000-0000-0000-0000-0000000006a7', 0, 1, 8000, 2000, 0, 'completed', now(), '00000000-0000-0000-0000-0000000006d1', 2000, '2027-03-10T09:00:00Z', null),
+  ('00000000-0000-0000-0000-0000000006f2', '00000000-0000-0000-0000-0000000006c8', '00000000-0000-0000-0000-0000000006e1', '00000000-0000-0000-0000-0000000006a7', 0, 1, 8000, 2000, 0, 'completed', now(), '00000000-0000-0000-0000-0000000006d1', 2000, '2027-03-10T09:00:00Z', '2027-03-10T08:00:00Z');
+select is(public.company_subsidy_used_at('00000000-0000-0000-0000-0000000006d1', '00000000-0000-0000-0000-0000000006a7', '2027-03', '2027-03-10T10:00:00Z'),
+  4000::bigint, 'both disputed bookings count before resolution');
+select public.resolve_dispute('00000000-0000-0000-0000-0000000006f1', '00000000-0000-0000-0000-0000000006a8', 'refund_seat', '2027-03-10T10:00:00Z');
+select public.resolve_dispute('00000000-0000-0000-0000-0000000006f2', '00000000-0000-0000-0000-0000000006a8', 'refund_seat', '2027-03-10T10:00:00Z');
+select is((select refunded_before_release from public.bookings where id = '00000000-0000-0000-0000-0000000006f1'), true,
+  'a refund before release sets refunded_before_release');
+select is((select refunded_before_release from public.bookings where id = '00000000-0000-0000-0000-0000000006f2'), false,
+  'a refund after release does not');
+select is(public.company_subsidy_used_at('00000000-0000-0000-0000-0000000006d1', '00000000-0000-0000-0000-0000000006a7', '2027-03', '2027-03-10T10:00:00Z'),
+  2000::bigint, 'the refunded-before-release subsidy leaves the cap; the released-then-refunded one still counts');
 
 select * from finish();
 rollback;
