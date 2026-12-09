@@ -49,6 +49,33 @@ Screens: see `design/screens/`.
 Studio, analytics, edge runtime, imgproxy, vector and the pooler are disabled in `supabase/config.jsonc`.
 Test phone numbers `08000000001` to `08000000006` (`+2348000000001`–`6`) accept OTP `123456` (no SMS is sent).
 
+### Test on your phone
+
+You can open the app running on your Mac from your real phone, over a secure link. You need Docker running, and the one-time `pnpm install` above (it also fetches the free Cloudflare tunnel tool). If the command later says it could not get the tool, install it yourself:
+
+```bash
+brew install cloudflared
+```
+
+Start the database (if it is not already running):
+
+```bash
+pnpm db:start
+```
+
+Then start the phone link:
+
+```bash
+pnpm phone
+```
+
+After a few seconds it prints "Open on your phone" with a link and a QR code. Point your phone's camera at the QR code and open the link. Log in with one of the test numbers (`08000000001` to `08000000006`) and the code `123456`.
+
+Good to know:
+
+- The link is different every time you run `pnpm phone`, and it only works while the command is running. Press Ctrl+C to stop it.
+- The link shows local test data only, never real accounts or money. Anyone who has the link can open it while it runs, so do not share it.
+
 ## Commands
 
 | Command | What it does |
