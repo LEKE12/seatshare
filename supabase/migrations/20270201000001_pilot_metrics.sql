@@ -34,7 +34,7 @@ language sql stable security definer set search_path = '' as $$
   ) ls
   cross join lateral (
     select count(*)::int as n from public.bookings b
-    where b.trip_instance_id = i.id and b.status in ('requested', 'confirmed', 'boarded')
+    where b.trip_instance_id = i.id and b.status in ('confirmed', 'boarded', 'not_boarded', 'completed', 'no_show')
   ) live
   where i.departure_at >= p_from and i.departure_at < p_to and i.status <> 'cancelled'
   order by i.departure_at, i.id;

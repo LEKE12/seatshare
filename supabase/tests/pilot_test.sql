@@ -57,14 +57,36 @@ insert into public.payments (id, reference, passenger_id, amount_kobo, provider)
 insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, status, hold_expires_at)
   values ('00000000-0000-0000-0000-0000000006c1', '00000000-0000-0000-0000-0000000006e1', '00000000-0000-0000-0000-0000000006a2', 0, 1, 8000, 5000, 10000, 'confirmed', now());
 
+-- more passengers on e1: completed, no_show and not_boarded count as booked seats (with the confirmed one: 4)
+insert into auth.users (id, phone, aud, role) values
+  ('00000000-0000-0000-0000-0000000006a3', '2348000006003', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000006a4', '2348000006004', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000006a5', '2348000006005', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000006a6', '2348000006006', 'authenticated', 'authenticated');
+insert into public.payments (id, reference, passenger_id, amount_kobo, provider) values
+  ('00000000-0000-0000-0000-0000000006c3', 'ss_pgtap_pilot3', '00000000-0000-0000-0000-0000000006a3', 15000, 'fake'),
+  ('00000000-0000-0000-0000-0000000006c4', 'ss_pgtap_pilot4', '00000000-0000-0000-0000-0000000006a4', 15000, 'fake'),
+  ('00000000-0000-0000-0000-0000000006c5', 'ss_pgtap_pilot5', '00000000-0000-0000-0000-0000000006a5', 15000, 'fake'),
+  ('00000000-0000-0000-0000-0000000006c6', 'ss_pgtap_pilot6', '00000000-0000-0000-0000-0000000006a6', 15000, 'fake');
+insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, status, hold_expires_at)
+  select ('00000000-0000-0000-0000-0000000006c' || n)::uuid, '00000000-0000-0000-0000-0000000006e1', ('00000000-0000-0000-0000-0000000006a' || n)::uuid,
+         0, 1, 8000, 5000, 10000, st, now()
+  from (values (3, 'completed'), (4, 'no_show'), (5, 'not_boarded')) v(n, st);
+-- e3 (a scheduled instance of b2) has only a requested booking, which must not count
+insert into public.trip_instances (id, trip_id, departure_at, seats_offered, status) values
+  ('00000000-0000-0000-0000-0000000006e3', '00000000-0000-0000-0000-0000000006b2', '2027-03-10T09:00:00Z', 3, 'scheduled');
+insert into public.bookings (payment_id, trip_instance_id, passenger_id, pickup_position, dropoff_position, segment_m, seat_price_kobo, booking_fee_kobo, status, hold_expires_at)
+  values ('00000000-0000-0000-0000-0000000006c6', '00000000-0000-0000-0000-0000000006e3', '00000000-0000-0000-0000-0000000006a6', 0, 1, 8000, 5000, 10000, 'requested', now());
+
 -- ---------- route_supply ----------
 select results_eq(
   $$select instance_id, seats_offered, seats_booked, first_lat, first_lng, last_lat, last_lng
     from public.route_supply('2027-03-10T00:00:00Z', '2027-03-11T00:00:00Z')$$,
-  $$values ('00000000-0000-0000-0000-0000000006e1'::uuid, 1, 1, 6.5::float8, 3.37::float8, 6.45::float8, 3.39::float8)$$,
-  'route_supply returns the seeded instance with its booked count and first/last stop, and excludes the cancelled one');
-select is((select count(*)::int from public.route_supply('2027-03-10T05:45:01Z', '2027-03-11T00:00:00Z')), 0,
-  'route_supply from is inclusive and to is exclusive: a window after the departure is empty');
+  $$values ('00000000-0000-0000-0000-0000000006e1'::uuid, 1, 4, 6.5::float8, 3.37::float8, 6.45::float8, 3.39::float8),
+           ('00000000-0000-0000-0000-0000000006e3'::uuid, 3, 0, 6.5::float8, 3.37::float8, 6.45::float8, 3.39::float8)$$,
+  'route_supply counts confirmed, not_boarded, completed and no_show but not requested, returns first/last stop, excludes the cancelled instance');
+select is((select count(*)::int from public.route_supply('2027-03-10T05:45:01Z', '2027-03-10T09:00:00Z')), 0,
+  'route_supply from is inclusive and to is exclusive: a window between departures is empty');
 select is((select count(*)::int from public.route_supply('2027-03-10T00:00:00Z', '2027-03-10T05:45:00Z')), 0,
   'route_supply to is exclusive');
 select is((select count(*)::int from public.route_supply('2027-03-10T05:45:00Z', '2027-03-10T05:45:01Z')), 1,
