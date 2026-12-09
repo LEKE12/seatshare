@@ -20,9 +20,9 @@ export function refuseReason(env: NodeJS.ProcessEnv): string | null {
 
 export type CloudflaredChoice = 'package' | 'install' | 'path' | 'none';
 
-/** Which cloudflared to use: the package's binary if on disk, else install it once, else the one on PATH, else none. */
-export function chooseCloudflared(s: { binExists: boolean; installFailed: boolean; onPath: boolean }): CloudflaredChoice {
+/** Which cloudflared to use: the package's binary if on disk, else try installing once, else the one on PATH, else none. */
+export function chooseCloudflared(s: { binExists: boolean; installTried: boolean; onPath: boolean }): CloudflaredChoice {
   if (s.binExists) return 'package';
-  if (!s.installFailed) return 'install';
+  if (!s.installTried) return 'install';
   return s.onPath ? 'path' : 'none';
 }

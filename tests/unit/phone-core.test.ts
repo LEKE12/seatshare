@@ -38,7 +38,7 @@ describe('refuseReason', () => {
 });
 
 describe('chooseCloudflared', () => {
-  const base = { binExists: false, installFailed: false, onPath: false };
+  const base = { binExists: false, installTried: false, onPath: false };
   it('uses the package binary without installing when it exists', () => {
     expect(chooseCloudflared({ ...base, binExists: true })).toBe('package');
   });
@@ -46,10 +46,14 @@ describe('chooseCloudflared', () => {
     expect(chooseCloudflared(base)).toBe('install');
   });
   it('falls back to an existing binary after a failed install', () => {
-    expect(chooseCloudflared({ ...base, binExists: true, installFailed: true })).toBe('package');
+    expect(chooseCloudflared({ ...base, binExists: true, installTried: true })).toBe('package');
+  });
+  it('after an install that reported success but left no binary, falls back and never re-installs', () => {
+    expect(chooseCloudflared({ ...base, installTried: true })).not.toBe('install');
+    expect(chooseCloudflared({ ...base, installTried: true, onPath: true })).toBe('path');
   });
   it('falls back to PATH, then none, after a failed install', () => {
-    expect(chooseCloudflared({ ...base, installFailed: true, onPath: true })).toBe('path');
-    expect(chooseCloudflared({ ...base, installFailed: true })).toBe('none');
+    expect(chooseCloudflared({ ...base, installTried: true, onPath: true })).toBe('path');
+    expect(chooseCloudflared({ ...base, installTried: true })).toBe('none');
   });
 });

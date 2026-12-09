@@ -28,26 +28,31 @@ async function databaseIsUp(): Promise<boolean> {
   }
 }
 
-/** Returns the cloudflared command to run, or null if there is none. */
+/** Returns the cloudflared command to run, or null if there is none. Each step is tried at most once. */
 async function ensureCloudflared(): Promise<string | null> {
-  // Imported lazily: pnpm skips dependency install scripts, so the binary is fetched here on first use.
-  const { bin, install } = await import('cloudflared');
   const onPath = () => spawnSync('cloudflared', ['--version'], { stdio: 'ignore' }).status === 0;
-  let installFailed = false;
-  for (;;) {
-    const choice = chooseCloudflared({ binExists: existsSync(bin), installFailed, onPath: installFailed && onPath() });
-    if (choice === 'package') return bin;
-    if (choice === 'path') return 'cloudflared';
-    if (choice === 'none') {
-      console.error("Install Cloudflare's tunnel: brew install cloudflared");
-      return null;
+  let bin: string | undefined;
+  let installTried = false;
+  try {
+    // Imported lazily: pnpm skips dependency install scripts, so the binary is fetched here on first use.
+    const pkg = await import('cloudflared');
+    bin = pkg.bin;
+    if (chooseCloudflared({ binExists: existsSync(bin), installTried, onPath: false }) === 'install') {
+      installTried = true;
+      await pkg.install(bin);
     }
-    try {
-      await install(bin);
-    } catch {
-      installFailed = true;
-    }
+  } catch {
+    installTried = true;
   }
+  const choice = chooseCloudflared({
+    binExists: bin !== undefined && existsSync(bin),
+    installTried: true,
+    onPath: onPath(),
+  });
+  if (choice === 'package') return bin!;
+  if (choice === 'path') return 'cloudflared';
+  console.error("Install Cloudflare's tunnel: brew install cloudflared");
+  return null;
 }
 
 function openTunnel(cmd: string, target: string): Promise<string> {
