@@ -7,6 +7,7 @@ import { getMembership } from '@/features/companies/queries';
 import { Avatar, Button, Card, Chip } from '@/components/ui';
 import { logOutAction } from '@/features/auth/actions';
 import { PushOptIn } from '@/components/shell/push-opt-in';
+import { InstallHint } from '@/components/shell/install-hint';
 import { env } from '@/lib/env';
 
 function LinkRow({ href, children }: { href: string; children: React.ReactNode }) {
@@ -74,6 +75,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         </Card>
       )}
       <PushOptIn vapidPublicKey={env.NEXT_PUBLIC_VAPID_PUBLIC_KEY} />
+      <InstallHint />
       <form action={logOutAction}>
         <Button type="submit" variant="outline" full>Log out</Button>
       </form>

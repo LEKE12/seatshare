@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Dev only (ignored in production builds): lets a phone open the app through `pnpm phone`'s Cloudflare tunnel.
+  allowedDevOrigins: ['*.trycloudflare.com'],
   // Required for Tailwind v4 under Turbopack (from create-next-app).
   turbopack: {
     rules: {

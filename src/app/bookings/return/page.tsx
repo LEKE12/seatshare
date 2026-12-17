@@ -9,6 +9,7 @@ import { confirmPayment } from '@/features/booking/confirm-payment';
 import { listMyBookings, listRequestsOfPayment } from '@/features/booking/my-bookings';
 import { getPaymentProvider } from '@/features/booking/payments/get-provider';
 import { getNotifier } from '@/features/notify/get-notifier';
+import { InstallHint } from '@/components/shell/install-hint';
 import { returnReference, type SearchParamValue } from '@/lib/search-params';
 
 async function capturedKobo(db: ReturnType<typeof createAdminSupabase>, paymentId: string): Promise<number> {
@@ -73,6 +74,7 @@ export default async function ReturnPage(
           <p>Some rides filled up before your payment arrived; {formatNaira(refund)} will be refunded.</p>
         )}
       </Card>
+      {payment?.status === 'success' && confirmed.length > 0 && <div className="mt-4"><InstallHint /></div>}
       <div className="mt-4"><Button href="/bookings" full>My bookings</Button></div>
     </main>
   );

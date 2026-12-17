@@ -157,7 +157,7 @@ describe('day booking', () => {
     // after departure the ride is not listed or bookable, even from a later stop
     for (const pos of [0, 1]) expect(await book(p, inst.id, 'day', late, pos)).toEqual({ ok: false, message: "This ride isn't available." });
     const r = await searchTrips({ db, maps, now: () => late }, null, { fromPlaceId: 'gbagada-2', toPlaceId: 'marina', date: '2026-12-03' });
-    expect(r).toEqual({ ok: true, results: [] });
+    expect(r).toMatchObject({ ok: true, results: [], outcome: 'none' });
     // race path: a quote taken before departure, then the hold is requested after it
     const q = await quote(p, inst.id);
     const { error } = await db.rpc('create_booking_hold', {

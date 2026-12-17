@@ -248,6 +248,14 @@ describe('monthly invoices', () => {
     expect(await invoice(late!.id, '2026-11')).toBeNull();
   });
 
+  it('never invoices a suspended company', async () => {
+    const { company } = await makeCompany('invoice', 5_000_000);
+    await db.from('companies').update({ status: 'suspended' }).eq('id', company).throwOnError();
+    await invoicesJob.run({ db, notifier, payments }, DEC1);
+    expect(await invoice(company, '2026-11')).toBeNull();
+    expect(await invoice(company, '2026-10')).toBeNull();
+  });
+
   it('prepaid: the fee comes out of the prepaid balance first, the rest is due', async () => {
     const { company, admin } = await makeCompany('prepaid', 5_000_000);
     await topUp(admin, 2_000_000);

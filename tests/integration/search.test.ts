@@ -62,6 +62,35 @@ afterEach(async () => {
   }
 });
 
+describe('searchTrips outcome', () => {
+  const outcomeOf = async () => {
+    const r = await searchTrips(deps, null, q);
+    if (!r.ok) throw new Error(r.message);
+    return r;
+  };
+  it('is none when no instance matches', async () => {
+    const r = await outcomeOf();
+    expect(r.outcome).toBe('none');
+    expect(r.results).toEqual([]);
+  });
+  it('is found when a ride has seats, and returns the place coordinates', async () => {
+    await post(await makeUser({ driver: true }));
+    const r = await outcomeOf();
+    expect(r.outcome).toBe('found');
+    expect(r.results).toHaveLength(1);
+    expect(r.from).toEqual({ lat: expect.any(Number), lng: expect.any(Number) });
+    expect(r.to).toEqual({ lat: expect.any(Number), lng: expect.any(Number) });
+  });
+  it('is full when rows come back but every seat is booked', async () => {
+    const tripId = await post(await makeUser({ driver: true }));
+    const { error } = await db.from('trip_instances').update({ seats_offered: 0 }).eq('trip_id', tripId);
+    if (error) throw error;
+    const r = await outcomeOf();
+    expect(r.results).toEqual([]);
+    expect(r.outcome).toBe('full');
+  });
+});
+
 describe('searchTrips', () => {
   it('finds a trip with names, price, flags and driver details', async () => {
     const driver = await makeUser({ gender: 'male', driver: true });
